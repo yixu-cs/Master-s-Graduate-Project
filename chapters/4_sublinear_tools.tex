@@ -1,0 +1,776 @@
+% !TeX root = ../main.tex
+
+\chapter{单链接聚类代价的归约与算法框架}\label{ch:sublinear-tools}\label{ch:framework}
+
+在前一章正式定义本文的研究对象并概述主要结果之后，本章进一步回答这样一个核心问题：如何利用已有的亚线性图算法工具，构造出适用于本文目标函数的统一方法框架。围绕这一问题，本文的思路可概括为两个层面。第一个层面是\emph{工具准备}：回顾 CRT 框架、连通分量估计技术及其变体，以及后续下界证明所依赖的基础判别工具。第二个层面是\emph{问题转化与统一加速}：将单链接聚类代价改写为关于子图连通分量数量的函数，并进一步针对带噪单调序列提出统一的离散化与二分查找策略。二者结合后，便形成了本文后续距离情形与相似度情形算法的共同框架。
+
+\section{算法设计难点与核心思想}
+
+本文希望在不显式构造最小生成树或最大生成树的前提下，直接近似单链接层次结构的总代价与轮廓向量。困难在于，这些目标表面上依赖于整棵生成树中边权的全局排序，而任何逐边恢复该排序的做法都难以突破线性时间。为此，本文采取两步式的处理思路。
+
+第一步是\emph{归约}。本文不再直接追踪生成树上的边，而是借助子图将聚类代价改写为关于连通分量数的求和公式。这样一来，原问题被转化为：如何在多个阈值下快速估计子图中的连通分量数量。这一转化的关键意义在于，连通分量数是亚线性图算法中已有成熟工具可处理的对象。
+
+第二步是\emph{统一加速}。即便每个阈值下的连通分量数都可以被近似，若仍对所有阈值逐一调用子程序，总开销依然会与 $W$ 线性相关。本文观察到，这些待估计的量关于阈值是单调变化的，因此可以只在少量“代表性位置”上进行估计，再利用带噪二分查找与区间离散化恢复整段信息。这样便将“逐点估计”转化为“结构化估计”，从而显著降低总复杂度。
+
+因此，本章的核心任务有二：其一，介绍后续将直接调用的连通性估计工具；其二，建立从单链接聚类代价到这些工具的统一联系。后续距离情形与相似度情形下的具体算法，正是在这一统一方法框架上作出的不同实例化。
+
+\section{基于 CRT 框架的基础工具}
+
+\subsection{最小生成树权重估计的启发}
+
+本文的算法设计与下界证明都受到 Chazelle、Rubinfeld 和 Trevisan \citet{chazelle2005approximating} 关于最小生成树（MST）权重估计工作的启发，本文将其称为 CRT 方法。他们的核心洞见是：MST 的代价可以归约为对一系列子图中连通分量数（\#CCs）的估计。具体地，令 $G_j$ 为仅包含权重至多为 $j$ 的边所构成的子图，令 $c_j$ 为其连通分量数，则有
+\[
+\mathrm{cost}(\mathrm{MST}) = n - W + \sum_{j=1}^{W-1} c_j.
+\]
+
+为了估计每个 $c_j$，CRT 算法对顶点进行采样，并执行基于 BFS 的局部探索，探索规模由一个随机过程决定。借助这一过程，可以在期望时间 $\tilde{O}(d/\varepsilon^2)$ 内将 $c_j$ 估计到加性误差 $\varepsilon n$，其中 $d$ 为平均度数。再将所有 $j$ 的估计组合起来，便能在总时间 $\tilde{O}(dW/\varepsilon^2)$ 内得到对 $\mathrm{cost}(\mathrm{MST})$ 的 $(1+\varepsilon)$-近似。
+
+对本文而言，CRT 方法的价值并不在于它已经直接解决了单链接聚类代价问题，而在于它提供了一个关键模板：若能把目标函数写成若干子图连通性质的函数，就有希望使用亚线性连通性估计工具来近似之。本文后续的归约正是沿着这一思路展开的。
+
+\subsection{连通分量数量 $c$ 的近似}\label{sec:estimateNCC}
+
+为了估计单链接聚类代价，我们首先需要一个能够高效近似子图 $H$ 中连通分量数量的算法。这一步建立在 \citet{chazelle2005approximating} 关于连通分量数量与最小生成树代价近似的算法之上。需要注意的是，子图 $H$ 的边是以隐式方式定义的（例如，$H$ 可能包含所有权重大于或小于某个阈值的边），因此为了在 $H$ 中找到某个顶点 $v$ 的邻居，我们必须检查 $G$ 中与 $v$ 相邻的\emph{所有}边。
+
+从方法论角度看，这一子程序在全文中扮演的是“基础估计器”的角色：后续无论是距离情形下对 $c_j$ 的估计，还是相似度情形下对相关子图结构量的估计，都会反复调用它或其变体。因此，本节的目标并不是单独解决某个具体聚类问题，而是给出一个可在不同阈值、不同归约场景中重复调用的连通性估计模块。
+
+\begin{algorithm}[h!]
+    \DontPrintSemicolon
+    \caption{\textsc{ApproximateConnectedComponents}($G, H, \varepsilon,k,d$)}
+    \label{alg:appncc}
+    \SetKwInOut{Input}{input}
+    \SetKwInOut{Output}{output}
+    \Input{图 $G$，隐式子图 $H$，近似参数 $\varepsilon$，阈值参数 $k$，平均度数 $d$}
+    \Output{$H$ 中连通分量数的估计 $\hat{c}$}
+    \BlankLine
+    均匀随机选择 $r=\lceil64k/\varepsilon^2\rceil$ 个顶点 $u_1,\dots,u_r$\;
+    令阈值 $\Gamma=\lceil4k/\varepsilon\rceil$，并令 $d^{(G)}=d\cdot\Gamma$\;
+    \For{对每个采样顶点 $u_i$}{
+        令 $\beta_i=0$\;
+        执行 BFS 的第一步：通过检查 $G$ 中所有与 $u_i$ 相邻的边来识别其在 $H$ 中的邻居\;
+        令 $d_{u_i}^{(G)}$ 为 $u_i$ 在 $G$ 中的度数\;
+        \eIf{$u_i$ 在 $H$ 中是孤立点}
+        {
+            令 $\beta_i=1$\;
+        }
+        {
+            (*) 抛一枚硬币\;
+            \If{（正面）\ \&（BFS 过程中在 $H$ 中访问到的顶点数 $<\Gamma$）\ \&（BFS 过程中在 $H$ 中访问到的任何顶点在 $G$ 中的度数都不超过 $d^{(G)}$）}{
+                在 $H$ 上继续 BFS，并将需要访问的 $G$ 中边的数量翻倍\;
+                \eIf{这使得在 $H$ 上的 BFS 能探索完 $u_i$ 所在的整个连通分量}
+                {
+                    令 $\beta_i=d_{u_i}^{(G)}\cdot 2^{\text{抛硬币次数}}/\text{在 $G$ 中访问的边的数量}$\;
+                }
+                {
+                    转到 (*)\;
+                }
+            }
+        }
+    }
+    \Return $\hat{c}=\frac{n}{r}\sum_{i=1}^r\beta_i$\;
+\end{algorithm}
+
+该算法的直观解释如下。对位于子图 $H$ 的某个连通分量 $C_u$ 中的顶点 $u$，定义 $\vol(C_u)=\sum_{v\in C_u} d_v^{(G)}$，其中 $d_v^{(G)}$ 表示顶点 $v$ 在图 $G$ 中的度数。对每个连通分量 $C_u$，都有 $\sum_{u\in C_u}\frac{d_u^{(G)}}{\vol(C_u)}=1$。因此，对整个顶点集合 $V$ 求和可得 $\sum_{u\in V}\frac{d_u^{(G)}}{\vol(C_u)}=c$，其中 $c$ 是子图 $H$ 的连通分量总数。通过对顶点进行采样并对采样点的估计值 $\beta_i$ 做平均，我们即可近似得到 $c$ 的数值。
+
+\begin{lemma}%
+\label{lem:appncc}
+令 $1>\varepsilon>0$ 且 $k\ge 1$。
+假设已知图 $G$ 的平均度数 $d$（或其上界）。
+在可访问图 $G$ 及其隐式子图 $H\subseteq G$（其中 $H$ 与 $G$ 具有相同的顶点集，而 $H$ 的边通过对 $G$ 的边进行条件判定来确定）的情况下，\Cref{alg:appncc} 输出 $\hat{c}$，并且以至少 $7/8$ 的概率满足
+\[
+|\hat{c}-c| \leq \varepsilon\cdot\max\left\{\frac{n}{k}, c\right\},
+\]
+其中 $c$ 是 $H$ 中的连通分量数量。
+该算法的查询复杂度与运行时间的期望均为
+$O(\frac{k}{\varepsilon^2}d\log(\frac{k}{\varepsilon}d))$。
+\end{lemma}
+
+在证明 \cref{lem:appncc} 之前，先考虑下面这个从 \citet{chazelle2005approximating} 改编的引理。
+
+\begin{lemma}[\citet{chazelle2005approximating}]\label{lem:onbetai}
+令 $U$ 为子图 $H$ 中那些位于顶点数少于 $\Gamma$ 的连通分量里的顶点集合；并且这些顶点在原图 $G$ 中的度数都不超过 $d^{(G)}$。
+\cref{alg:appncc} 中的随机变量 $\beta_i$ 满足：
+\begin{displaymath}
+\beta_i = \left\{ \begin{array}{ll}
+0, & \textrm{若 $u_i\notin U$}\\
+2^{\left\lceil\log\left(\frac{\vol(C_{u_i})}{d_{u_i}^{(G)}}\right)\right\rceil}
+\frac{d_{u_i}^{(G)}}{\vol(C_{u_i})}, &
+\textrm{若 } \vol(C_{u_i})\neq0\textrm{，则以概率 }2^{-\left\lceil\log\left(\frac{\vol(C_{u_i})}{d_{u_i}^{(G)}}\right)\right\rceil}
+\textrm{ 取该值}\\
+1, & \textrm{若 } \vol(C_{u_i})=0\textrm{，则以概率 }1\textrm{ 取该值}\\
+0, & \textrm{其他情况}
+\end{array} \right.
+\end{displaymath}
+并且 $\beta_i$ 的期望与方差分别为 $\E[\beta_i]=c_U$，以及 $\Var[\beta_i]\leq\frac{2c_U}{n}$。
+\end{lemma}
+
+\begin{proof}
+ 令 $H_{\mathrm{nis}}$ 为子图 $H$ 中由所有关于 $H$ 的非孤立顶点所诱导的子图。注意，若顶点
+ $u\in H\setminus H_{\mathrm{nis}}$，则 $u$ 在 $H$ 中是孤立点。
+ 记 $H_{\mathrm{nis}}$ 的顶点数为 $n'$，并令 $c'_U$ 表示 $H_{\mathrm{nis}}[U]$ 中连通分量的数量。
+ 对每个 $1\leq i\leq r$，随机变量 $\beta_i$ 的期望可由条件期望给出：
+ \begin{align*}
+ \E[\beta_i]
+ &=\Pr[u_i\in H_{\mathrm{nis}}]\E[\beta_i\mid u_i\in H_{\mathrm{nis}}]+\Pr[u_i\in H\setminus H_{\mathrm{nis}}]\E[\beta_i\mid u_i\in H\setminus H_{\mathrm{nis}}]\\
+ &=\frac{n'}{n}\cdot\frac{1}{n'}\left(\sum_{u\in H_{\mathrm{nis}}\setminus U}0+
+ \sum_{u\in H_{\mathrm{nis}}\cap U}2^{-\left\lceil\log\left(\frac{\vol(C_{u})}{d_{u}^{(G)}}\right)\right\rceil}
+ \cdot2^{\left\lceil\log\left(\frac{\vol(C_{u})}{d_{u}^{(G)}}\right)\right\rceil}
+ \frac{d_u^{(G)}}{\vol(C_{u})}\right)
+ +\frac{n-n'}{n}\cdot 1\\
+ &=\frac{1}{n}\cdot c'_U+\frac{1}{n}(n-n')
+ \tag{因为 $\sum_{u\in U}\frac{d_u^{(G)}}{\vol(C_{u})}=c_U$}\\
+ &=\frac{1}{n}\cdot c'_U+\frac{1}{n}(c_U-c'_U)
+ \tag{因为 $n-n'=c_U-c'_U$ 恰为孤立顶点的数量}\\
+ &=\frac{c_U}{n}.
+ \end{align*}
+
+ 又由于当 $\vol(C_{u_i})\neq 0$ 时，
+ $\beta_i\leq 2^{\log\left(\frac{\vol(C_{u_i})}{d_{u_i}^{(G)}}\right)+1}
+ \frac{d_{u_i}^{(G)}}{\vol(C_{u_i})}\leq 2$，
+ 因此有
+ $\Var[\beta_i]\leq\E[\beta_i^2]\leq2\cdot\E[\beta_i]\leq\frac{2c_U}{n}$。
+\end{proof}
+
+现在我们准备证明 \Cref{lem:appncc}。
+
+\begin{proof}[证明 \Cref{lem:appncc}]
+ 令 $U$ 为 \cref{lem:onbetai} 中定义的顶点集合，并令 $c_U$ 为顶点诱导子图 $G[U]$ 的连通分量数。
+ 含有度数大于 $d^{(G)}$ 的顶点的连通分量数量至多为
+ $\frac{n\cdot d}{d^{(G)}}=\frac{n}{\Gamma}$。
+ 此外，大小超过 $\Gamma$ 的连通分量数量也至多为 $\frac{n}{\Gamma}$。因此有
+ \[
+c-\frac{2 n}{\Gamma}\leq c_U\leq c.
+\]
+
+ 由 \cref{lem:onbetai}，有 $\E[\beta_i]=\frac{c_U}{n}$ 且 $\Var[\beta_i]\leq\frac{2 c_U}{n}$。
+ 因而，$\E[\hat{c}]=\frac{n}{r}\cdot r\cdot \E[\beta_i]=c_U$，
+ 从而得到 $c-\frac{2 n}{\Gamma}\leq \E[\hat{c}]\leq c$。
+ 此外，
+ \[
+ \Var[\hat{c}]=\frac{n^2}{r^2}\cdot r\cdot \Var[\beta_1]\leq 
+ \frac{n^2}{r}\cdot \frac{2c_U}{n} \leq \frac{2n c}{r}.
+ \]
+ 
+ 下面分两种情况界定 $\hat{c}$ 的误差：$c<\frac{n}{k}$ 与 $c\geq\frac{n}{k}$。
+ 若 $c< \frac{n}{k}$，由切比雪夫不等式可得
+ \[
+ \Pr\left[|\hat{c}-c_U|\geq \frac{\varepsilon n}{2k}\right]\leq\frac{\Var[\hat{c}]
+ \cdot 4k^2}{\varepsilon^2n^2}
+ \leq\frac{2nc\cdot 4k^2}{r\cdot\varepsilon^2n^2}
+ \leq\frac{8c\cdot k^2}{64k\cdot n}
+ \leq\frac{1}{8}.
+ \]
+ 其中最后一个不等式利用了 $c<\frac{n}{k}$。因此，$\hat{c}$ 的误差满足
+ \[
+ |\hat{c}-c|\leq|\hat{c}-c_U|+|c_U-c|\leq\frac{\varepsilon n}{2k}+\frac{2n}{\Gamma}
+ \leq \frac{\varepsilon n}{2k}+\frac{\varepsilon n}{2k}
+ =\frac{\varepsilon n}{k}.
+ \]
+ 
+ 否则，当 $c\geq \frac{n}{k}$ 时，
+ \[
+ \Pr\left[|\hat{c}-c_U|\geq\frac{\varepsilon c}{2}\right]\leq\frac{4\Var[\hat{c}]}{\varepsilon^2c^2}
+ \leq\frac{8nc}{r\cdot\varepsilon^2c^2}
+ \leq\frac{8n}{64k\cdot c}
+ \leq\frac{1}{8}.
+ \]
+ 其中最后一个不等式利用了 $c\geq\frac{n}{k}$。此时，$\hat{c}$ 的误差满足
+ \[
+ |\hat{c}-c|\leq|\hat{c}-c_U|+|c_U-c|\leq
+ \frac{\varepsilon c}{2}+\frac{2n}{\Gamma}= \frac{\varepsilon c}{2}
+ +\frac{\varepsilon n}{2k} \leq\varepsilon c.
+ \]
+
+ 综合两种情况可知，以至少 $\frac{7}{8}$ 的概率，
+ $\abs{\hat{c}-c}\leq \varepsilon\max\{\frac{n}{k},c\}$。
+
+ \paragraph{运行时间分析}
+ 记 $\E[T]$ 为 \cref{alg:appncc} 的期望运行时间，记
+ $\E[T(u)]$ 为当顶点 $u$ 被采样时 BFS 的期望运行时间。
+ 由于共采样了 $r$ 个顶点，并且每个顶点 $u\in V$ 被采样到的概率都是 $\frac{1}{n}$，因此
+ \[
+ \E[T] = O(r)\frac{1}{n}\sum_{u\in V}\E[T(u)].
+ \]
+
+ 注意，由于采用了截断策略，BFS 中被访问的顶点数至多为 $\Gamma$，且这些顶点在 $G$ 中的度数都小于 $d^{(G)}=O(d\cdot\Gamma)$。
+ 因而，BFS 中被访问的边数至多为 $O(\Gamma^2 d)$，抛硬币的次数至多为
+ $O(\log(\Gamma^2 d))=O(\log(\Gamma d))$。
+
+ 若某个被采样顶点 $u$ 共抛硬币 $t$ 次，则 BFS 的运行时间为
+ $(d_u+2d_u+\dots+2^{t-1}\cdot d_u)\leq 2^t d_u$。
+ 因为抛硬币次数至多为 $O(\log(\Gamma d))$，所以 BFS 的期望时间满足
+ \[
+ \E[T(u)]\leq\sum_{t=1}^{O(\log(\Gamma d))}2^{-t}\cdot 2^t d_u=O(d_u\log(\Gamma d)).
+ \]
+
+ 因此，\cref{alg:appncc} 的期望运行时间为
+ \[
+ O\left(r\cdot\frac{1}{n}\sum_{u\in V}[d_u\log(\Gamma d)]\right)=O(r\cdot d\log(\Gamma d))=O\left(\frac{k}{\varepsilon^2}d\log\left(\frac{k}{\varepsilon}d\right)\right).
+ \]
+\end{proof}
+
+注意，\citet{chazelle2005approximating} 能在运行时间关于 $1/\varepsilon$ 为二次的情况下，将误差控制在加性 $\varepsilon n$ 的量级。若直接利用其方法实现加性误差 $\varepsilon\frac{n}{k}$，则运行时间将需要关于 $k$ 为二次的规模。相比之下，在 $n/k\ge c$ 的区间内，我们的方法能够以关于 $k$ 线性增长的运行时间达到该误差保证。
+
+通过对 \cref{alg:appncc} 进行概率放大，我们得到如下推论。
+\begin{algorithm}[h!]
+    \DontPrintSemicolon
+    \caption{\textsc{AppNCCMedianTrick}($G, H, \varepsilon,k,d, \delta$)}
+    \label{alg:median-trick}
+    令 $C>0$ 为足够大的常数\;
+    \For{$i=1,\dots,C\cdot \log (1/\delta)$}
+    {
+        调用 \cref{alg:appncc} 的第 $i$ 个相互独立实例并得到输出 $\mathrm{out}_{i}$\;
+    }
+    \Return $\hat{c}$，即 $\mathrm{out}_{1},\dots,\mathrm{out}_{k}$ 的中位数\;
+\end{algorithm}
+
+\begin{corollary}\label{cor:numberccappdelta}
+令 $\varepsilon,\delta\in(0,1)$ 且 $k\ge 1$。假设已知图 $G$ 的平均度数 $d$（或其上界）。
+在可访问图 $G$ 及其隐式子图 $H\subseteq G$ 的情况下，\cref{alg:median-trick} 输出 $\hat{c}$，并且以至少 $1-\delta$ 的概率满足
+\[
+|\hat{c}-c| \leq \varepsilon\cdot\max\left\{\frac{n}{k}, c\right\}.
+\]
+该算法的期望运行时间为
+$O(\frac{k\log(1/\delta)}{\varepsilon^2}d\log(\frac{k}{\varepsilon}d))$。
+\end{corollary}
+
+\subsection{连通分量补集数量 $n-c$ 的近似}
+
+在相似度情形下，单纯估计连通分量总数往往还不够；更关键的量往往是“已经通过高权边连接起来了多少结构”，即 $D=n-c$。这一点与距离情形形成鲜明对比：在距离情形中，我们主要关心随着阈值放宽还剩下多少连通块；而在相似度情形中，当阈值较高时，真正影响代价精度的通常不是 $c$ 本身，而是 $D=n-c$ 这种更小、更敏感的量。若仍直接用 $c$ 来近似，哪怕是相对于 $n$ 很小的加性误差，也可能完全掩盖 $D$ 的真实规模。
+
+为了处理这一困难，本文进一步引入一个变体算法，它结合非孤立顶点数估计与局部 BFS 探索，直接近似 $n-c$。从全文结构上看，这一步虽然仍然属于“技术准备”，但它也是本文后续处理相似度情形时不可缺少的一环，因为相似度代价的归约公式将显式依赖这一量。
+
+\begin{algorithm}[h!]
+    \DontPrintSemicolon
+    \caption{\textsc{AppNCCSim}($G,H,\varepsilon,k,d$)}
+    \label{alg:appncc_sim}
+    \SetKwInOut{Input}{input}
+    \SetKwInOut{Output}{output}
+    \Input{图 $G$，子图 $H$，近似参数 $\varepsilon$，阈值 $k$，平均度数 $d$}
+    \Output{$\widehat{D}$：对 $n-c$ 的估计，其中 $c$ 为 $H$ 的连通分量数}
+    通过估计 $H$ 中非孤立顶点数量与相应诱导子图中的连通分量数量，返回对 $D=n-c$ 的估计值\;
+\end{algorithm}
+
+\paragraph{\cref{alg:appncc_sim} 的分析}
+我们首先在下面的引理中给出 \cref{alg:appncc_sim} 的近似保证。
+
+\begin{lemma}%
+\label{lem:appncc_sim}
+令 $0<\varepsilon<1$，且 $k$ 为大于 $10$ 的整数。
+令 $r=\lceil\frac{64k}{\varepsilon^2}\rceil$，并令 $\Gamma=\lceil\frac{{4k}}{\varepsilon}\rceil$。
+假设已知图 $G$ 的平均度数 $d$，并设 $d^{(G)}=d\cdot\Gamma=d\cdot\lceil\frac{{4k}}{\varepsilon}\rceil$。
+在可访问图 $G$ 及其隐式子图 $H\subseteq G$（其中 $H$ 与 $G$ 具有相同的顶点集，而 $H$ 的边通过对 $G$ 的边进行条件判定来确定）的情况下，\Cref{alg:appncc_sim} 的运行时间为 $O(\frac{{k}}{\varepsilon^2}d\log(\frac{k}{\varepsilon} d))$，并输出一个值 $\widehat{D}$，使得
+\[
+\abs{\widehat{D}-D}\leq\varepsilon\cdot\max\left\{\frac{n}{k},\min\{D,n-D\}\right\}
+\]
+且错误概率至多为 $\frac{1}{4}$，
+其中 $D=n-c$，$c$ 为子图 $H$ 中连通分量的数量。
+\end{lemma}
+
+考虑 \cref{alg:appncc_sim}，我们对估计量 $\hat{n'}$ 与 $\hat{c'}$ 有如下引理。
+
+\begin{lemma}\label{lem:on_n'_c'} 
+ 令 $r,\Gamma,d^{(G)}$ 为 \cref{lem:appncc_sim} 中设定的相同参数。
+ 令 $U$ 为如下顶点集合：其中每个顶点都位于子图 $H_{\mathrm{nis}}$ 中大小小于 
+ $\Gamma$ 的连通分量里，并且这些顶点在原图中的度数都不超过 $d^{(G)}$。
+ 令 $c'_U$ 表示 $H_{\mathrm{nis}}[U]$ 中连通分量的数量。则有
+ \[
+ \E[\hat{n'}]=n',\ \Var[\hat{n'}]=\frac{n'(n-n')}{r}
+ \]
+并且以至少 $\frac{7}{8}$ 的概率满足 
+$\abs{\hat{c'}-c'}\leq\max\{\frac{n}{k},c'\}$。
+\end{lemma}
+\begin{proof}
+\textbf{对 $\hat{n'}$ 的分析。}
+对每个被采样顶点 $v_i$，若 $v_i\in H_{\mathrm{nis}}$，则 $x_i=1$；否则 $x_i=0$。因此有
+\[
+\E[x_i^2]=\E[x_i]=\Pr[v_i\in H_{\mathrm{nis}}]=\frac{n'}{n},\qquad
+\Var[x_i]=\frac{n'}{n}\left(1-\frac{n'}{n}\right).
+\]
+由于 $\hat{n'}=\frac{n}{r}\sum_{i=1}^r x_i$，所以
+$\E[\hat{n'}]=\frac{n}{r}\cdot r\cdot \E[x_1]=n'$，并且
+$\Var[\hat{n'}]=(\frac{n}{r})^2\cdot r\cdot \Var[x_1]=\frac{n'(n-n')}{r}$。
+
+\textbf{对 $\hat{c'}$ 的分析。}
+由 $c'_U$ 的定义可知，有
+$c'-\frac{2n}{\Gamma}\leq c'_U\leq c'$。
+
+由于 $\alpha_i$ 与 \cref{lem:onbetai} 中的 $\beta_i$ 取值相同，唯一的区别在于：当 $u_i$ 在 $H$ 中是孤立点时，$\alpha_i=0$。因此
+
+\begin{align*}
+ \E[\alpha_i]&=\Pr[u_i\in H_{\mathrm{nis}}]\E[\alpha_i\mid u_i\in H_{\mathrm{nis}}]+\Pr[u_i\in H\setminus H_{\mathrm{nis}}]\E[\alpha_i\mid u_i\in H\setminus H_{\mathrm{nis}}]\\
+ &=\frac{n'}{n}\cdot\frac{1}{n'}\left(\sum_{u\in H_{\mathrm{nis}}\setminus U}0+
+ \sum_{u\in H_{\mathrm{nis}}\cap U}2^{-\left\lceil\log\left(\frac{\vol(C_{u})}{d_{u}^{(G)}}\right)\right\rceil}
+ \cdot2^{\left\lceil\log\left(\frac{\vol(C_{u})}{d_{u}^{(G)}}\right)\right\rceil}
+ \frac{d_u^{(G)}}{\vol(C_{u})}\right)
+ +\frac{n-n'}{n}\cdot 0\\
+ &=\frac{c'_U}{n}
+ \tag{因为 $\sum_{u\in U}\frac{d_u^{(G)}}{\vol(C_{u})}=c_U$}
+\end{align*}
+
+并且 $\Var[\alpha_i]\leq\E[\alpha_i^2]\leq2\cdot\E[\alpha_i]=\frac{2c'_U}{n}$。因此，
+\[
+\E[\hat{c'}]=\frac{n}{r}\cdot\sum_{i=1}^r\E[\alpha_i]
+=\frac{n}{r}\cdot r\cdot\frac{c'_U}{n}=c'_{U},\qquad
+\Var[\hat{c'}]\leq\frac{n^2}{r^2}\cdot r\cdot\frac{2c'_U}{n}=
+\frac{2c'_U n}{r}\leq\frac{2c'n}{r}.
+\]
+
+若 $c'< \frac{n}{k}$，由切比雪夫不等式可得
+\[
+\Pr[|\hat{c'}-c'_U|\geq \frac{\varepsilon n}{2k}]\leq\frac{\Var[\hat{c'}]
+\cdot 4k^2}{\varepsilon^2n^2}
+\leq\frac{2nc'\cdot 4k^2}{r\cdot\varepsilon^2n^2}
+\leq\frac{8c'\cdot k^2}{64k\cdot n}
+\leq\frac{1}{8}.
+\]
+
+其中最后一个不等式利用了 $c'<\frac{n}{k}$。因此，$\hat{c'}$ 的误差满足
+\[
+|\hat{c'}-c'|\leq|\hat{c'}-c'_U|+|c'_U-c'|\leq\frac{\varepsilon n}{2k}+\frac{2n}{\Gamma}
+\leq \frac{\varepsilon n}{2k}+\frac{\varepsilon n}{2k}
+=\frac{\varepsilon n}{k}.
+\]
+
+否则，当 $c'\geq \frac{n}{k}$ 时，
+\[
+\Pr[|\hat{c'}-c'_U|\geq\frac{\varepsilon c'}{2}]\leq\frac{4\Var[\hat{c'}]}{\varepsilon^2c'^2}
+\leq\frac{8nc'}{r\cdot\varepsilon^2c'^2}
+\leq\frac{8n}{64k\cdot c'}
+\leq\frac{1}{8}.
+\]
+
+其中最后一个不等式利用了 $c'\geq\frac{n}{k}$。此时，$\hat{c'}$ 的误差满足
+\[
+|\hat{c'}-c'|\leq|\hat{c'}-c'_U|+|c'_U-c'|\leq
+\frac{\varepsilon c'}{2}+\frac{2n}{\Gamma}= \frac{\varepsilon c'}{2}
++\frac{\varepsilon n}{2k} \leq\varepsilon c'.
+\]
+
+综合两种情况可知，以至少 $\frac{7}{8}$ 的概率，
+$\abs{\hat{c'}-c'}\leq \varepsilon\max\{\frac{n}{k},c'\}$。
+\end{proof}
+
+现在我们准备证明 \cref{lem:appncc_sim}。
+
+\begin{proof}[证明 \cref{lem:appncc_sim}] 
+在图 $H_{\mathrm{nis}}$ 中，每个连通分量至少包含两个顶点，因此有
+$2c'\leq n'$。
+于是，$D=n'-c'\geq 2c'-c'=c'$，从而得到 $0\leq c'\leq D$。
+进一步有 $D\leq n'\leq2D$。
+根据 \cref{lem:on_n'_c'}，以至少 $\frac{7}{8}$ 的概率，有
+$\abs{\hat{c'}-c'}\leq\varepsilon\cdot\max\{\frac{n}{k}, c'\}$。
+因此，也有
+$\abs{\hat{c'}-c'}\leq\varepsilon\cdot\max\left\{\frac{n}{k}, D\right\}$。
+
+\begin{itemize}
+ \item 情形 (I)：$0\leq D\leq\frac{n}{k}$。此时 $n'\leq2D\leq2\frac{n}{k}$。
+ 由切比雪夫不等式可得
+ \[
+ \Pr[\abs{\hat{n'}-n'}\geq \varepsilon\frac{n}{k}]
+ \leq\frac{\Var[\hat{n'}]k^2}{\varepsilon^2 n^2}
+ =\frac{n'(n-n')k^2}{r\cdot\varepsilon^2 n^2}
+ \leq\frac{2\frac{n}{k}(n-n')k^2}{64\cdot kn^2}
+ \leq\frac{1}{32}.
+ \]
+
+ 因为 $k\geq 10$ 且 $\varepsilon<1$，所以有
+ $\hat{n'}\leq n'+\varepsilon\frac{n}{k}<(2+1)\frac{n}{k}<0.5n$。
+ 在这种情况下，令 $\widehat{D}=\hat{n'}-\hat{c'}$，则
+ \[
+ \abs{\widehat{D}-D}\leq\abs{\hat{n'}-n'}+\abs{\hat{c'}-c'}
+ \leq\varepsilon\frac{n}{k}+\varepsilon\cdot\max\left\{\frac{n}{k}, D\right\}
+ \leq2\varepsilon\cdot\frac{n}{k}.
+ \]
+
+ 对 $\hat{n'}$ 与 $\hat{c'}$ 使用并合界，上述不等式以至少
+ $1-(\frac{1}{32}+\frac{1}{8})\geq\frac{3}{4}$ 的概率成立。
+ 
+ \item 情形 (II)：$\frac{n}{k}<D\leq0.2n$。由于 $D\leq n'\leq2D$，
+ 由切比雪夫不等式可得
+ \[
+ \Pr[\abs{\hat{n'}-n'}\geq \frac{\varepsilon}{2}D]
+ \leq\frac{4\Var[\hat{n'}]}{\varepsilon^2 D^2}
+ =\frac{4n'(n-n')}{r\cdot\varepsilon^2D^2}
+ \leq\frac{8\cdot D\cdot(n-D)}{64\cdot k\cdot D^2}
+ \leq\frac{n-\frac{n}{k}}{8\cdot k\cdot\frac{n}{k}}
+ \leq\frac{1}{8}.
+ \]
+
+ 因此，$\hat{n'}\leq n'+\frac{\varepsilon}{2}D
+ \leq(2+\frac{\varepsilon}{2})D<0.5n$。
+ 在这种情况下，令 $\widehat{D}=\hat{n'}-\hat{c'}$。于是有
+ \[
+ \abs{\widehat{D}-D}\leq\abs{\hat{n'}-n'}+\abs{\hat{c'}-c'}
+ \leq\frac{\varepsilon}{2}D+\varepsilon\cdot\max\left\{\frac{n}{k}, D\right\}
+ \leq2\varepsilon D.
+ \]
+
+ 上述不等式以至少 $1-(\frac{1}{8}+\frac{1}{8})=\frac{3}{4}$ 的概率成立。
+
+ \item 情形 (III)：${0.6n<D\leq n}$。此时 $n-n'\leq n-D\leq 0.4n$。由切比雪夫不等式可得
+ \[
+ \Pr[\abs{\hat{n'}-n'}\geq \varepsilon\cdot0.1n]\leq\frac{\Var[\hat{n'}]}{\varepsilon^2 \cdot0.01n^2}
+ =\frac{n'(n-n')}{r\cdot\varepsilon^2\cdot0.01n^2}
+ \leq\frac{n-n'}{r\cdot\varepsilon^2\cdot0.01n}
+ \leq\frac{0.4n}{64k\cdot 0.01n}
+ \leq\frac{1}{16}.
+ \]
+ 
+ 最后一个不等式利用了 $k\geq 10$。
+ 
+ 因而，以至少 $1-\frac{1}{16}$ 的概率，有
+ $\hat{n'}\geq n'-\varepsilon\cdot0.1n\geq0.6n-\varepsilon\cdot0.1n\geq 0.5n$。
+ 在这一事件下，令 $\widehat{D}=n-\hat{c}$。
+ 由 \cref{lem:appncc} 的证明可知，以至少 $\frac{7}{8}$ 的概率，
+ $\abs{\widehat{D}-D}\leq\abs{\hat{c}-c}\leq\varepsilon\cdot
+ \max\{\frac{n}{k},c\} = \varepsilon\cdot\max\{\frac{n}{k},n-D\}$。
+ 因此，以至少 $1-(\frac{1}{16}+\frac{1}{8})\geq\frac{3}{4}$ 的概率，有
+ $\abs{\widehat{D}-D}\leq\varepsilon\cdot\max\{\frac{n}{k},n-D\}$。
+
+ \item 情形 (IV)：$0.2n<D\leq 0.6n$。若算法使用
+ $\widehat{D}=n-\hat{c}$ 来估计 $D$，则以至少 
+ $\frac{7}{8}\geq\frac{3}{4}$ 的概率，有 $\abs{\widehat{D}-D}
+ \leq\abs{\hat{c}-c}\leq \varepsilon c\leq4\varepsilon D$（因为当 $D>0.2n$ 时，$c=n-D<0.8n<4D$）。
+ 
+ 另一方面，若算法使用 $\widehat{D}=\hat{n'}-\hat{c'}$ 来估计 $D$，则有 $0.2n\leq n'<n$。由切比雪夫不等式，
+ \[
+ \Pr[\abs{\hat{n'}-n'}\geq \varepsilon\cdot0.2n]
+ \leq\frac{\Var[\hat{n'}]}{\varepsilon^2\cdot0.04 n^2}
+ =\frac{n'(n-n')}{r\cdot\varepsilon^2\cdot0.04 n^2}
+ \leq\frac{n'0.8n}{r\cdot\varepsilon^2\cdot0.04 n^2}
+ \leq\frac{2}{64k\cdot0.1}
+ \leq\frac{1}{16}.
+ \]
+
+ 因此，以至少 $1-(\frac{1}{16}+\frac{1}{8})\geq\frac{3}{4}$ 的概率，有
+ \[
+ \abs{\widehat{D}-D}\leq\abs{\hat{n'}-n'}+\abs{\hat{c'}-c'}
+ \leq\varepsilon\cdot0.2n+\varepsilon\cdot\max\left\{\frac{n}{k}, D\right\}
+ \leq\varepsilon D+\varepsilon D
+ \leq2\varepsilon D.
+ \]
+\end{itemize}
+
+综上所述，以至少 $\frac{3}{4}$ 的概率，有
+\begin{displaymath}
+\abs{\widehat{D}-D} \leq \left\{ \begin{array}{ll}
+4\varepsilon\cdot\max\left\{\frac{n}{k},D\right\} & \textrm{若 $0\leq D\leq 0.5n$}\\
+2\varepsilon\cdot\max\{\frac{n}{k},n-D\} & \textrm{若 $0.5n<D\leq n$}\\
+\end{array} \right.
+\end{displaymath}
+
+将 $\varepsilon$ 替换为 $4\varepsilon$ 后，即可满足引理中的结论。
+
+\paragraph{运行时间分析}
+与 \cref{alg:appncc} 的运行时间分析类似，考虑我们的截断策略。它保证从某个被采样顶点 $u$ 出发进行 BFS 时，被访问的边数至多为 $O(\Gamma^2 d)$。因此，抛硬币次数至多为 $O(\log(\Gamma d))$，与该采样顶点相关的期望运行时间为 $O(d_u\log(\Gamma d))$。
+由于我们采样了 $r$ 个顶点，并且每个顶点 $u\in V$ 被采样到的概率为 $\frac{1}{n}$，因此 \cref{alg:appncc_sim} 的总运行时间为
+$O(r\cdot\frac{1}{n}\sum_{u\in V} d_u\log(\Gamma d))$。
+又由于设置了 $r=\frac{k}{\varepsilon^2}$，且 $\Gamma=\frac{k}{\varepsilon}$，所以运行时间为
+$O(\frac{k}{\varepsilon^2}d\log(\frac{k}{\varepsilon}d))$。
+\end{proof}
+
+类似于 \cref{alg:median-trick}，对 \cref{alg:appncc_sim} 应用 median trick，可得到如下推论。
+\begin{corollary}\label{cor:appncc_sim_delta}
+对于每个 $1\leq i \leq W$，对 \cref{alg:appncc_sim} 进行适当放大后，可得到一个与 \cref{alg:appncc_sim} 接受相同输入、但额外带有成功参数 $\delta$ 的算法；它输出的 $\widehat{D}$ 满足
+\[
+\abs{\widehat{D}-D}\leq\varepsilon\cdot\max\left\{\frac{n}{k},\min\{D,n-D\}\right\}
+\]
+并且成功概率至少为 $1-\delta$。其中，$D=n-c$，$c$ 为子图 $H$ 中连通分量的数量。该算法的运行时间为 $O(\frac{k\log(1/\delta)}{\varepsilon^2}d\log(\frac{k}{\varepsilon}d))$。
+\end{corollary}
+
+\subsection{亚线性图算法的下界证明技术}
+
+我们的下界证明建立在 CRT 中关于估计连通分量个数与最小生成树权重的查询下界之上；可以将其理解为把原有判别问题调整到本文的设定中。
+
+对任意 $0<q\leq 1/2$ 和 $t=0,1$，令 $\mathcal{D}_{q}^t$ 表示定义在 $\{0,1\}$ 上的分布，其中 $1$ 以概率 $q_t=q(1+(-1)^t\varepsilon)$ 取值。进一步在 $n$ 位比特串上定义分布：先随机选择 $t$，再独立生成各个比特。CRT 证明了：若算法需要以至少 $3/4$ 的成功概率判定隐藏的 $t$，则平均必须查询足够多的比特。本文后续的下界构造正是把这一判别困难嵌入到带权图实例中。
+
+\begin{lemma}[\citet{chazelle2005approximating} 的引理 9]\label{lem:CRT_lowerlemma}
+给定对上述分布生成的随机比特串的查询访问，任何以至少 $3/4$ 的成功概率判定隐藏参数 $t$ 的算法，平均都需要 $\Omega(\varepsilon^{-2}/q)$ 次比特查询。
+\end{lemma}
+
+\section{聚类代价向连通分量数的归约}\label{sec:distancemeasure}
+
+有了前面这些连通性估计工具之后，下面开始建立本文方法框架中最关键的一步：把单链接聚类代价转写为子图连通分量数量的函数。只有完成这一步，前述子程序才能真正作用于本文定义的目标函数。也正是在这里，前面作为“技术准备”引入的 CRT 型工具，开始与本文的代价函数发生实质联系。
+
+\subsection{距离代价的归约}
+
+回顾距离情形下层次化 SLC 的代价为
+$\cost(G)=\sum_{i=1}^{n-1}(n-i)\cdot w_i$，其中 $w_i$ 是 MST 中第 $i$ 小的边权。类似于关于近似 MST 代价的工作 \citep{chazelle2005approximating}，我们将把 $\cost(G)$ 表示为 $G$ 的某些子图中连通分量数量的函数。为此，令 $G_j$ 表示由权重至多为 $j$ 的边所诱导的子图，令 $c_j$ 表示 $G_j$ 的连通分量数量。特别地，令 $G_0$ 表示由 $n$ 个单点顶点构成的图，因此 $c_0=n$。我们假设图 $G$ 是连通的，从而顶层簇（对应 $1$-SLC）包含所有顶点。我们假设 $G$ 的边权为整数。若不是整数，则可将权重按因子 $\approx 1/\varepsilon$ 进行缩放，并将其四舍五入到最近的整数。细节见 \xref{sec:appendix-rounding-weights}。
+
+\begin{theorem}\label{thm:formula_cost}
+设 $G$ 是一个含 $n$ 个顶点的连通图，边权取自 $\{1,\dots,W\}$。则有
+\[
+\cost(G)=\frac{n(n-1)}{2}+\frac12\cdot \sum_{j=1}^{W-1}(c_j^2-c_j).
+\]
+\end{theorem}
+
+\begin{proof}
+令 $n_j$ 表示 MST 中权重为 $j$ 的边的条数。注意到，MST 中权重为 $1$ 的边数为 $n_1=n-c_1=c_0-c_1$；权重为 $2$ 的边数为 $n_2=c_1-c_2$；一般地，对任意整数 $j\in\{1,\dots,W\}$，权重为 $j$ 的边数为 $n_j=c_{j-1}-c_j$。由图 $G$ 连通可知 $c_W=1$。于是有
+\begin{align*}
+\cost(G)
+&=\sum_{i=1}^{n-1}(n-i)\cdot w_i
+\tag{由 \cref{eqn:costG_MST}}\\
+&=\sum_{i=1}^{n_1}(n-i)\cdot 1+\sum_{i=n_1+1}^{n_1+n_2}(n-i)\cdot 2+\cdots+\sum_{i=n_1+\cdots+n_{W-1}+1}^{n_1+\cdots+n_W}(n-i)\cdot W
+\tag{按边权对各项重新分组并重排求和}\\
+&=\sum_{i=1}^{n-c_1}(n-i)\cdot 1 + \sum_{i=n-c_1+1}^{n-c_2}(n-i)\cdot 2 + \cdots + \sum_{i=n-c_{W-1}+1}^{n-c_W}(n-i)\cdot W
+\tag{由 $n_j=c_{j-1}-c_j$}\\
+&=\sum_{i=1}^{n-c_W}(n-i) + \sum_{i=n-c_1+1}^{n-c_2}(n-i)\cdot 1 + \cdots + \sum_{i=n-c_{W-1}+1}^{n-c_W}(n-i)\cdot (W-1)
+\tag{将各项中的 $(n-i)$ 提取出来，并重新合并同类项}\\
+&=\sum_{i=1}^{n-c_W}(n-i) + \sum_{i=n-c_1+1}^{n-c_W}(n-i) + \cdots + \sum_{i=n-c_{W-1}+1}^{n-c_W}(n-i)
+\tag{重复上述拆分，直至所有求和的上限都统一为 $n-c_W$}\\
+&=\sum_{i=1}^{n-1}i + \sum_{i=1}^{c_1-1}i + \cdots + \sum_{i=1}^{c_{W-1}-1}i
+\tag{将各求和中的 $(n-i)$ 改写为 $i$，并利用 $c_W=1$}\\
+&=\sum_{j=0}^{W-1}\frac{(1+c_j-1)\cdot(c_j-1)}{2}
+\tag{再利用 $c_0=n$}\\
+&=\frac{n(n-1)}{2}+\frac12\cdot \sum_{j=1}^{W-1}(c_j^2-c_j).
+\end{align*}
+这就得到了所述归约公式。
+\end{proof}
+
+\subsection{相似度代价的归约}
+
+类似地，我们推导相似度情形下聚类代价的一个等价公式。令 $n_j$ 表示 MaxST 中权重为 $j$ 的边的条数。对每个权重 $j$，$G_j^{(s)}$ 包含所有权重 $\ge j$ 的边。令 $c_j^{(s)}$ 为 $G_j^{(s)}$ 中连通分量的数量。若假设整个图 $G$ 连通，则可观察到 $c_1^{(s)}=1$ 且 $c_{W+1}^{(s)}=n$。此外，有 $\sum_{i<j}n_i=c_j^{(s)}-1$，从而得到 $n_j=c_{j+1}^{(s)}-c_j^{(s)}$。
+
+\begin{theorem}\label{thm:costsimformula}
+设 $G$ 为一个含 $n$ 个顶点的连通图，边权取自 $\{1,\dots,W\}$。则
+\[
+\cost^{(s)}(G)=\sum_{j=1}^W\frac{(c_j^{(s)}+n-1)(n-c_j^{(s)})}{2}.
+\]
+\end{theorem}
+
+\begin{proof}
+相似度图中的聚类代价可如下推导：
+\begin{align*}
+\cost^{(s)}(G)
+&=\sum_{i=1}^{n-1}(n-i)\cdot w_i^{(s)}
+\tag{由 \cref{eqn:costG_similarity}}\\
+&=\sum_{i=1}^{n_W}(n-i)\cdot W+\sum_{i=n_W+1}^{n_W+n_{W-1}}(n-i)\cdot(W-1)+\cdots+\sum_{i=n_W+\cdots+n_2+1}^{n_W+\cdots+n_2+n_1}(n-i)\cdot1
+\tag{按边权对各项重新分组并重排求和}\\
+&=\sum_{i=1}^{n-c_W^{(s)}}(n-i)\cdot W+\cdots+\sum_{i=n-c_3^{(s)}+1}^{n-c_2^{(s)}}(n-i)\cdot2+\sum_{i=n-c_2^{(s)}+1}^{n-c_1^{(s)}}(n-i)\cdot1
+\tag{由 $n_j=c_{j+1}^{(s)}-c_j^{(s)}$}\\
+&=\sum_{i=c_W^{(s)}}^{n-1}i\cdot W+\cdots+\sum_{i=c_2^{(s)}}^{c_3^{(s)}-1}i\cdot2+\sum_{i=c_1^{(s)}}^{c_2^{(s)}-1}i\cdot1
+\tag{将各求和中的 $(n-i)$ 改写为 $i$}\\
+&=\sum_{i=c_W^{(s)}}^{n-1}i\cdot (W-1)+\cdots+\sum_{i=c_2^{(s)}}^{c_3^{(s)}-1}i\cdot(2-1)+\sum_{i=c_1^{(s)}}^{n-1}i\cdot1
+\tag{将各项中的 $i$ 提取出来，并重新合并同类项}\\
+&=\sum_{i=c_W^{(s)}}^{n-1}i+\cdots+\sum_{i=c_2^{(s)}}^{n-1}i+\sum_{i=c_1^{(s)}}^{n-1}i
+\tag{重复上述拆分，直至所有求和的上限都统一为 $n-1$}\\
+&=\sum_{j=1}^W\frac{(c_j^{(s)}+n-1)(n-c_j^{(s)})}{2}.
+\end{align*}
+从而得到所需结论。
+\end{proof}
+
+我们指出，MaxST 的总权重也可用类似方式推出：
+\[
+\cost(\mathrm{MaxST})=\sum_{j=1}^{W} j\cdot(c_{j+1}^{(s)}-c_j^{(s)})=\sum_{j=1}^W (n-c_j^{(s)}).
+\]
+由上一定理以及对任意 $j$ 都有 $c_j^{(s)}\ge c_1^{(s)}=1$ 这一事实，可得到如下结论。
+
+\begin{fact}\label{fact:lbcostsim-n2}
+有 $\cost^{(s)}(G)\ge \frac{n(n-1)}{2}$。
+\end{fact}
+
+\begin{fact}\label{fact:lbcostsim-maxst}
+有 $\cost^{(s)}(G)\ge \frac{n}{2}\cdot\cost(\mathrm{MaxST})$。
+\end{fact}
+
+\section{带噪单调序列上的离散化与二分查找}\label{sec:binarysearch}
+
+完成归约之后，仍然存在一个直接的复杂度瓶颈：如果对每个阈值都调用一次连通性估计子程序，那么总时间仍然会与 $W$ 线性相关。为突破这一限制，本文进一步利用待估计序列的单调性，只在少量代表点上进行估计，再通过统一策略恢复整段信息。这样就把“逐点估计”转化为“按区间恢复”，从而为后续距离情形与相似度情形中的亚线性算法提供统一加速手段。
+
+更具体地说，如前所述，我们的目标是高效近似总聚类代价，而这可归约为估计某个非增序列上的求和项。一个关键观察是：随着阈值 $j$ 的增大，子图 $G_j$ 会包含更多的边，而加入边不会增加连通分量数量，因此序列 $(c_1,\dots,c_W)$ 必然是非增的，如 \cref{fig:illustration_monotone} 所示。进一步地，由于函数 $x\mapsto x^2-x$ 在 $x\ge 1$ 上单调递增，序列 $(c_j^2-c_j)$ 也同样是非增的。本文正是利用这一单调结构，来设计比逐点估计更快的算法。
+
+\begin{figure}[!ht]
+\centering
+\begin{subfigure}[T]{\textwidth}
+\centering
+\includegraphics[width=.6\textwidth]{img/illustration/map_intervals1.png}
+\caption{非增序列 $(c_1,\dots,c_W)$ 的示意图。}
+\label{fig:illustration_monotone}
+\end{subfigure}
+
+\vskip 0pt
+
+\begin{subfigure}[T]{\textwidth}
+\centering
+\includegraphics[width=.6\textwidth]{img/illustration/map_intervals2.png}
+\caption{将取值范围 $[1,n]$ 划分为若干区间。}
+\label{fig:illustration_intervals}
+\end{subfigure}
+\caption{二分查找方法的直观示意图。(a) 连通分量数量序列是非增的；(b) 我们将 $[1,n]$ 划分为若干区间。落在每个区间中的 $c_j$ 个数，等于对应两个蓝色下标（即满足 $c_{j_k}\le B_k$ 的最小下标）之差。}
+\label{fig:binary_search_illustration}
+\end{figure}
+
+\paragraph{高层思路}
+为利用这种单调性，本文首先用一组断点 $B_1\ge B_2\ge \dots\ge B_t$ 将值域 $[1,n]$ 划分为若干区间 $(B_{i+1},B_i]$。直观上，如果这些断点按几何级数递减，例如满足 $B_{i+1}\approx B_i/(1+\varepsilon)$，那么同一区间中的各个 $c_j$ 数值彼此接近，因此可以用代表值 $B_i$ 统一近似该区间中的所有 $c_j$，并将
+\[
+\sum_{j=1}^{W-1}(c_j^2-c_j)
+\]
+转化为按区间求和的形式：
+\[
+\sum_{i=1}^{t}
+\bigl[\#\{j:c_j\in(B_{i+1},B_i]\}\bigr]\cdot(B_i^2-B_i).
+\]
+
+于是，问题的关键就变成：如何快速统计每个区间 $(B_{i+1},B_i]$ 中有多少个 $c_j$。由于序列 $(c_1,\dots,c_W)$ 是非增的，我们可以对每个端点 $B_k$ 在该序列上执行二分查找，找到最小下标 $j_k$，使得 $c_{j_k}\le B_k$。如 \cref{fig:illustration_intervals} 所示，区间 $(B_{i+1},B_i]$ 中元素的个数正好等于两个端点对应下标之差。例如，若 $B_1$ 与 $B_2$ 对应的下标分别为 $1$ 和 $3$，那么落在 $(B_2,B_1]$ 中的 $c_j$ 个数就是 $3-1=2$。
+
+如果我们能够直接访问精确序列 $(c_1,\dots,c_W)$，那么每次二分查找仅需 $O(\log W)$ 步；而区间总数约为 $O(\log_{1+\varepsilon}W)=O((\log W)/\varepsilon)$，因此只需访问序列中的
+$O((\log^2 W)/\varepsilon)$ 个位置，就能恢复出所需的区间统计信息。后续真正的困难在于：我们通常并不能访问精确值，只能得到带有误差的估计值。下面我们将这一思想抽象为一个带噪单调序列上的统一问题，并给出可在噪声存在时仍然有效的离散化与二分查找方法。
+
+下面形式化描述这一抽象问题。给定一个非增序列 $X=(x_1,x_2,\dots,x_W)$，其中每个元素取值于区间 $[L,R]$，我们希望在不对每个 $x_j$ 分别估计的前提下，为整个序列构造一个简洁近似表示。设 $L=B_t<B_{t-1}<\dots<B_1=R$ 给出对区间 $[L,R]$ 的离散化。对每个 $i\in\{1,\dots,t\}$，在序列 $X'=(x_1,\dots,x_W,L)$ 上执行二分查找，找出最小下标 $j_i$ 使得 $x_{j_i}\le B_i$，并定义 $j_t=W+1$。这将把 $\{1,\dots,W\}$ 划分为若干区间
+\[
+J_i=\{j_i,\dots,j_{i+1}-1\},\quad 1\le i\le t-1.
+\]
+随后，对所有满足 $j\in J_i$ 的元素，用 $B_i$ 进行估计。
+
+现在考虑只能访问含噪估计 $\hat x_j$ 的情形。特别地，我们假设存在误差上界序列 $T=(T_1,\dots,T_W)$，使得 $|\hat x_j-x_j|\le T_j$。为了在这种情况下仍然构造简洁表示，本文采用如下二分查找过程。
+
+\begin{algorithm}[h!]
+    \DontPrintSemicolon
+    \caption{\textsc{BinarySearch}($\widehat{X}',\ell,r,B$)}
+    \label{alg:binarysearch}
+    \SetKwInOut{Input}{input}
+    \SetKwInOut{Output}{output}
+    \Input{估计数组 $\widehat{X}'$，最左与最右下标 $\ell$ 与 $r$，搜索键值 $B$}
+    \Output{下标 $i$}
+    \BlankLine
+    \uIf{$\ell=r$}{\Return $\ell$}
+    \Else{
+        $m=\left\lfloor\frac{\ell+r}{2}\right\rfloor$\;
+        \uIf {\label{alg:binary_m}$\hat x_{m} \le B$}{
+            \Return \textsc{BinarySearch}($\widehat{X}',\ell,m,B$)
+        }
+        \Else{
+            \Return \textsc{BinarySearch}($\widehat{X}',m+1,r,B$)
+        }
+    }
+\end{algorithm}
+
+由于我们只能访问估计值 $\hat x_j$，序列 $\widehat{X}'=(\hat x_1,\dots,\hat x_W,L)$ 本身未必仍是非增的。此外，还需注意，\cref{alg:binarysearch} 返回的是递归结束时（即当区间端点 $\ell$ 与 $r$ 重合时）到达的那个下标。尽管输入序列可能未排序，下面我们将证明：对不同区间端点 $B_i$ 进行搜索时，返回下标仍然具有一种单调性，即由这些端点得到的下标 $\hat j_i$ 按非递减顺序排列。
+
+\begin{lemma}\label{lem:foundindices}
+设 $a,b\in[L,R]$ 且 $a<b$。令 $\hat j_a$ 与 $\hat j_b$ 分别表示在（可能未排序的）输入序列 $\widehat X'$ 上，以 $B=a$ 与 $B=b$ 运行 \cref{alg:binarysearch} 所返回的两个下标。则有 $\hat j_a \ge \hat j_b$。
+\end{lemma}
+
+\begin{proof}
+作为证明的一个思想实验，同时并行地对 $B=a$ 与 $B=b$ 执行二分查找。在整个二分查找过程中，唯一实际用到搜索键 $B$ 的地方，就是 \cref{alg:binary_m} 中将 $\hat x_m$ 与 $B$ 比较的步骤。
+
+如果 $\hat x_m\le a < b$，或者 $\hat x_m>b>a$，那么谓词 $\hat x_m\le B$ 对于两个搜索键 $a,b$ 给出的判断是相同的，因此两次搜索会进入完全相同的递归分支。两次搜索只有在
+\[
+a<\hat x_m\le b
+\]
+时才会表现出不同的行为。
+
+在这种情况下，对于搜索键 $a$，由于 $\hat x_m>a$，算法会递归进入区间 $[m+1,r]$，因此最终返回的下标 $\hat j_a$ 至少为 $m+1$。而对于搜索键 $b$，由于 $\hat x_m\le b$，算法会递归进入区间 $[\ell,m]$，从而最终返回的下标 $\hat j_b$ 至多为 $m$。因此，在这一轮比较中必有 $\hat j_a>\hat j_b$。
+
+综合上述几种可能，无论二分查找过程中遇到哪一种情形，搜索较小键值 $a$ 时返回的位置都不会早于搜索较大键值 $b$ 时返回的位置，即始终有 $\hat j_a\ge \hat j_b$。
+\end{proof}
+
+我们将上述引理直接应用到各个区间端点 $B_i$ 上，得到如下推论。
+\begin{corollary}\label{cor:index-order}
+对 $i\in\{1,\dots,t-1\}$，令 $\hat j_i$ 表示在（可能未排序的）输入序列 $\widehat X'$ 上，以 $B=B_i$ 运行 \cref{alg:binarysearch} 所返回的下标，并令 $\hat j_t=W+1$。则有
+\[
+\hat j_1\le \hat j_2\le \dots \le \hat j_t.
+\]
+\end{corollary}
+
+根据上述推论，我们的计划是：只需对各个区间端点 $B_i$ 进行搜索，并将相应得到的下标记为 $\hat j_i$，同时始终设定 $\hat j_t=W+1$。若之后我们以 $B=\hat x_j$ 为搜索键调用 \cref{alg:binarysearch}，并且该估计值满足
+\[
+B_{i+1}\le \hat x_j\le B_i,
+\]
+记二分查找返回的下标为 $i^*$，则由 \cref{lem:foundindices} 可知
+\[
+\hat j_i\le i^*\le \hat j_{i+1}.
+\]
+乍看之下，似乎我们只需用 $B_i$ 估计这类 $\hat x_j$，总误差便是估计误差 $T_j$ 与区间宽度 $B_i-B_{i+1}$ 之和。然而，还可能出现一种情况：若若干个连续的 $\hat j_i$ 被映射到同一个值，那么虽然集合
+\[
+\hat J_i=\{\hat j_i,\dots,\hat j_{i+1}-1\},\qquad 1\le i\le t-1
+\]
+依然构成对 $\{1,\dots,W\}$ 的一个划分，但这种“塌缩”是否会导致过大的近似误差并不显然。下面我们将证明，只要离散化方式足够合理，这种情况不会破坏我们对误差的控制。
+
+为了控制离散化误差，我们引入如下有效离散化的概念。
+\begin{definition}
+设 $X=(x_1,\dots,x_W)$ 为一个非增序列，且对所有 $j\in\{1,
+\dots,W\}$ 有 $x_j\in[L,R]$，并令 $T=(T_1,\dots,T_W)$ 为一列误差上界。设 $\widehat X=(\hat x_1,\dots,\hat x_W)$，其中 $\hat x_j\in[L,R]$ 且满足 $|\hat x_j-x_j|\le T_j$。若区间端点序列
+\[
+L=B_t<B_{t-1}<\dots<B_1=R
+\]
+满足：对任意 $j\in\{1,\dots,W\}$ 与任意 $i\in\{1,\dots,t-1\}$，只要 $B_{i+1}\le x_j\le B_i$，就有
+\begin{itemize}
+\item 当 $i\ge 2$ 时，$T_j< B_{i-1}-B_i$；以及
+\item 当 $i\le t-2$ 时，$T_j< B_{i+1}-B_{i+2}$，
+\end{itemize}
+则称该端点序列是关于 $X$ 与 $T$ 的 $[L,R]$ 的一个\emph{有效离散化}。
+\end{definition}
+
+直观上，这一条件保证：若真实值满足 $B_{i+1}\le x_j\le B_i$，那么误差 $T_j$ 不会大到把 $x_j$ 推得越过相邻区间的边界太远。换言之，当我们用键值 $\hat x_j$ 做搜索时，最终返回的下标只可能落在对应集合 $\hat J_i$ 或其相邻集合中。
+
+对于任意 $j\in\hat J_i$，我们定义其估计值为 $\bar x_j=B_i$。下面的引理将这一点形式化：它表明，对所有落在同一组 $\hat J_i$ 中的元素，其真实值一定处在 $B_{i+2}$ 与 $B_{i-1}$ 之间，因此当离散化足够细时，代表值 $B_i$ 与真实值 $x_j$ 必然足够接近。
+
+\begin{lemma}\label{lem:bound_of_xj}
+设 $X=(x_1,\dots,x_W)$ 为一个非增序列，且对所有 $j\in\{1,\dots,W\}$ 有 $x_j\in[L,R]$，并令 $T=(T_1,\dots,T_W)$ 为误差上界序列。设 $\widehat X=(\hat x_1,\dots,\hat x_W)$，其中对任意 $j\in[W]$ 有 $\hat x_j\in[L,R]$ 且 $|\hat x_j-x_j|\le T_j$。设 $L=B_t<\dots<B_1=R$ 为关于 $X$ 与 $T$ 的一个有效离散化端点序列。令 $\hat j_i$ 表示以搜索键 $B=B_i$ 在 $\widehat X'=(\hat x_1,\dots,\hat x_W,L)$ 上运行 \cref{alg:binarysearch} 所返回的下标，并令 $\hat J_i=\{\hat j_i,\dots,\hat j_{i+1}-1\}$，同时定义 $\hat j_t=W+1$。则对任意 $1\le i\le t-1$ 以及任意 $j\in \hat J_i$，都有
+\[
+B_{i+2}\le x_j \le B_{i-1},
+\]
+其中定义 $B_0=\infty$ 且 $B_{t+1}=-\infty$。
+\end{lemma}
+
+\begin{proof}
+固定任意 $i\in\{1,\dots,t-1\}$。我们将分别证明：若 $x_j>B_{i-1}$，则 $j\notin \hat J_i$；若 $x_j<B_{i+2}$，则同样有 $j\notin \hat J_i$。这二者合起来便推出结论。
+
+先考虑第一种情况。令 $j^*$ 为满足
+\[
+x_{j^*}>B_{i-1}
+\]
+的最大下标；若不存在这样的 $j^*$，则这一部分无需证明。由于序列 $X$ 非增，对任意 $j\le j^*$ 都有 $x_j\ge x_{j^*}>B_{i-1}$。
+
+设某个这样的 $j$ 落在区间 $B_{i'+1}\le x_j\le B_{i'}$ 中。因为 $x_j>B_{i-1}$，故必有 $i'+1\le i-1$，即 $i'\le i-2$。又因为端点序列是有效离散化，所以
+\[
+T_j< B_{i'+1}-B_{i'+2}.
+\]
+于是可得
+\[
+\hat x_j\ge x_j-T_j\ge B_{i'+1}-T_j > B_{i'+1}-(B_{i'+1}-B_{i'+2})=B_{i'+2}\ge B_i.
+\]
+其中最后一步利用了 $i'\le i-2$，从而 $i'+2\le i$，再结合端点序列单调递减即得 $B_{i'+2}\ge B_i$。
+
+现在考虑以 $B=B_i$ 调用 \cref{alg:binarysearch}。每当比较某个满足 $m\le j^*$ 的元素 $\hat x_m$ 时，均有 $\hat x_m>B_i$，因此算法总会递归进入右侧区间 $[m+1,r]$。又由于 $\hat x_{W+1}=L\le B_i$，搜索最终必定返回某个严格大于 $j^*$ 的位置，即
+\[
+\hat j_i>j^*.
+\]
+从而所有满足 $x_j>B_{i-1}$ 的下标都不可能落在集合 $\hat J_i=\{\hat j_i,\dots,\hat j_{i+1}-1\}$ 中。
+
+接着考虑第二种情况。令 $j^*$ 为满足
+\[
+x_{j^*}<B_{i+2}
+\]
+的最小下标；若不存在这样的 $j^*$，则这一部分同样无需证明。由于序列 $X$ 非增，对任意 $j\ge j^*$ 都有 $x_j\le x_{j^*}<B_{i+2}$。
+
+设某个这样的 $j$ 落在区间 $B_{i'+1}\le x_j\le B_{i'}$ 中。因为 $x_j<B_{i+2}$，故有 $i'\ge i+2$。由有效离散化条件可知
+\[
+T_j< B_{i'-1}-B_{i'}.
+\]
+于是
+\[
+\hat x_j\le x_j+T_j\le B_{i'}+T_j < B_{i'}+(B_{i'-1}-B_{i'})=B_{i'-1}\le B_{i+1},
+\]
+其中最后一步利用了 $i'\ge i+2$，故 $i'-1\ge i+1$，再结合端点序列的单调性即得 $B_{i'-1}\le B_{i+1}$。
+
+现在考虑以 $B=B_{i+1}$ 调用 \cref{alg:binarysearch}。每当比较某个满足 $m\ge j^*$ 的元素 $\hat x_m$ 时，均有 $\hat x_m\le B_{i+1}$，因此算法总会递归进入左侧区间 $[\ell,m]$，从而最终返回的下标不大于 $j^*$，即
+\[
+\hat j_{i+1}\le j^*.
+\]
+于是，所有满足 $x_j<B_{i+2}$ 的下标都不可能落入集合 $\hat J_i=\{\hat j_i,\dots,\hat j_{i+1}-1\}$ 中。
+
+综合以上两种情况可知，不存在 $j\in\hat J_i$ 使得 $x_j>B_{i-1}$ 或 $x_j<B_{i+2}$。因此对任意 $j\in\hat J_i$，必有
+\[
+B_{i+2}\le x_j\le B_{i-1}.
+\]
+引理得证。
+\end{proof}
+
+上述结果表明，只要离散化足够细，我们就可以安全地用区间端点来代表整段序列中的所有元素，并把逐点估计替换为按区间恢复。正是这一点使得后续对聚类代价的估计能够摆脱对所有阈值逐一调用子程序的线性开销。
+
+\section{本章小结}
+本章构建了全文统一的方法框架。首先，本文回顾并整理了后续将直接调用的亚线性图算法工具，包括 CRT 框架、连通分量数量估计子程序、连通分量补集数量估计变体以及下界证明所依赖的判别工具。随后，本文证明了无论在距离情形还是相似度情形下，单链接聚类的总代价都可以表示为若干子图中连通分量数量的函数，从而将原本依赖生成树全局结构的问题归约为一系列更适合亚线性处理的图连通性估计问题。最后，针对“需要在许多阈值上重复估计”这一瓶颈，本文提出了适用于带噪单调序列的离散化与二分查找策略，并说明其能够在保持整体误差可控的同时，仅通过少量代表性查询恢复整段信息。
+
+上述技术准备、归约与加速策略共同构成了本文后续算法的核心框架。由于距离与相似度两种场景在边权含义、子图构造方式以及误差控制重点上均存在本质差异，接下来的两章将分别对该框架进行具体实例化，并给出严格的查询复杂度与近似比分析。

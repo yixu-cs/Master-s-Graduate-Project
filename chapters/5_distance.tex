@@ -1,0 +1,922 @@
+% !TeX root = ../main.tex
+
+\chapter{距离情形下的亚线性算法}\label{ch:algorithmfordistance}
+
+\section{引言}
+% \paragraph{基于距离的聚类}
+%
+在前一章建立归约与加速框架之后，本章首先研究距离情形下单链接聚类代价的亚线性估计问题。围绕 \Cref{eqn:costG_MST} 中定义的聚类总代价 $\cost(G)$ 及其轮廓向量，本文得到如下结果。（全文中，$\Tilde{O}(f)$ 表示 $O(f\cdot \poly\log f)$。）%
+\begin{restatable}{thm}{distance}
+\label{thm:cost_distance}
+设 $G$ 为一加权图，其边权属于 $\{1,\dots,W\}$，平均（按无权计）度为 $d$。
+假设 $\sqrt{W}\le n$，并令参数 $0<\varepsilon<1$。
+\cref{alg:appcost} 输出距离图中单链接聚类总代价 $\cost(G)$ 的估计 $\widehat{\cost}(G)$，并且以至少 $3/4$ 的概率满足
+\[
+(1-\varepsilon)\cost(G)\le \widehat{\cost}(G)\le (1+\varepsilon)\cost(G).
+\]
+该算法的查询复杂度与运行时间的期望均为
+$O(\frac{\sqrt{W}d}{\varepsilon^3}\log^4(\frac{Wd}{\varepsilon}))$。
+\end{restatable}
+注意，算法的运行时间只依赖于 $W,d,\varepsilon$，与图的规模 $n$ 无关。此外，在 \cref{thm:cost_distance} 中我们假设 $\sqrt{W}\le n$；否则（即 $n<\sqrt{W}$），可以直接用 $\Tilde{O}(n\cdot d)=\tilde{O}(\sqrt{W}d)$ 的时间构造最小生成树，并据此精确计算聚类代价。
+随后我们进一步强化结果，给出一个能在亚线性时间内高效导出
+SLC 轮廓向量 $(\cost_1,\cost_2,\dots,\cost_n)$ 的\emph{简洁表示（succinct representation）}的算法，从而可用于近似聚类总代价。本文得到如下结论。
+
+\begin{restatable}{thm}{distanceprofile}
+\label{thm:profile}
+假设 $\sqrt{W}\le n$，并令参数 $0<\varepsilon<1$。
+\cref{alg:appprofile} 生成一个简洁表示，用以表示对距离图中 SLC 轮廓向量
+$(\cost_1,\dots,\cost_n)$ 的近似 $(\widehat{\cost}_1,\dots,\widehat{\cost}_n)$，并且以至少 $3/4$ 的概率满足
+\[
+\sum_{k=1}^{n} \abs{\widehat{\cost}_k-\cost_k}\le \varepsilon\cdot\cost(G).
+\]
+该算法的查询复杂度与运行时间的期望均为
+$O(\frac{\sqrt{W}d}{\varepsilon^3}\log^4(\frac{Wd}{\varepsilon}))$。
+\end{restatable}
+
+上述定理意味着：对任意 $k$-聚类代价 $\cost_k$，本文都能够给出近似估计，其绝对误差在\emph{平均意义}下相当于对真实代价的 $(1+\varepsilon)$-近似。给定这一简洁表示以及任意指定的整数 $k\in\{1,\dots,n\}$，我们可在
+$O(\log(\frac{\log W}{\varepsilon}))$ 时间内恢复 $\cost_k$ 的估计 $\widehat{\cost}_k$。该估计满足
+$|\widehat{\cost}_k-\cost_k|
+=O(\varepsilon\cdot(\cost_k+\max\{k,\frac{n}{\sqrt{W}}\}W))$
+（见 \Cref{lem:single_costk_error}）。
+%
+本文指出，通过使用 median trick，上述两种算法的成功概率可提升到任意 $1-\delta$（对任意 $\delta$），代价是运行时间额外乘上一个 $O(\log(1/\delta))$ 的因子（见 \xref{ch:sublinear-tools}）。
+为补充上述算法结果，本文进一步给出如下下界，证明 \Cref{thm:cost_distance} 中用于估计 SLC 代价 $\cost(G)$ 的算法在查询复杂度上几乎是最优的。
+
+\begin{restatable}{thm}{distancelowerbound}
+\label{thm:cost_distance_lowerbound}
+令 $\frac{W^{1/4}}{\sqrt{40 n}}<\varepsilon<\frac{1}{2}$ 且 $W>1$。
+任何算法若要以至少 $3/4$ 的成功概率在距离图中对 SLC 代价 $\cost(G)$ 做 $(1+\varepsilon)$-近似，都需要进行
+$\Omega(d\sqrt{W}/\varepsilon^2)$ 次查询。
+\end{restatable}
+
+
+
+
+下面给出一个亚线性时间算法，用于在距离图中估计 SLC 代价 $\cost(G)$，并达到 $(1+\varepsilon)$ 的近似因子。
+一种直接的做法是利用 \cref{alg:appncc} 逐个估计每个 $c_j$；容易验证，这样可以得到 $(1+\varepsilon)$-近似。然而，该方法的运行时间与 $W$ 线性相关。为降低这一开销，本文进一步利用 $c_j$ 的单调性，并结合 \xref{sec:binarysearch} 中给出的二分查找策略，以更高效的方式完成估计。
+在得到估计聚类总代价的算法之后，本文进一步在其基础上构造一个亚线性时间算法，用于估计向量 $(\cost_1,\dots,\cost_n)$，并将其称为\emph{距离图中的 SLC 轮廓向量（SLC profile vector）}。
+
+\section{聚类总代价的近似算法}
+\subsection{区间的离散化构造}
+下面将把二分查找应用到连通分量数量估计值序列 $\hat c_j$ 上。下面的引理给出了 $\hat c_j$ 及其误差界的定义。
+\begin{lemma}\label{lem:hatcj}
+对任意 $1\le j\le W$，令
+$\hat c_j=\min\{\max\{\hat c'_j,1\},n\}$，
+其中 $\hat c'_j$ 是将 \cref{alg:median-trick} 以输入 $G$、$H=G_j$、$\varepsilon/8$、
+$k=\sqrt{W}$、$d$、$\delta=1/(4W)$ 运行后得到的输出。
+则以至少 $3/4$ 的概率，对\emph{所有} $1\le j\le W$ 都有 $\hat c_j\in[1,n]$，并且
+\[
+|\hat c_j-c_j|\le T_j:=\frac{\varepsilon}{8}\cdot\max\left\{\frac{n}{\sqrt{W}},\,c_j\right\}.
+\]
+\end{lemma}
+
+\begin{proof}
+由 \cref{cor:numberccappdelta}，对任意固定的 $j\in[W]$，以至少
+$1-\frac{1}{4W}$ 的概率有
+\[
+|\hat c'_j-c_j|
+\le \frac{\varepsilon}{8}\cdot\max\left\{\frac{n}{\sqrt{W}},\,c_j\right\}
+= T_j.
+\]
+此外，将 $\hat c'_j$ 舍入为
+$\hat c_j=\min\{\max\{\hat c'_j,1\},n\}$ 可保证 $\hat c_j\in[1,n]$。
+并且，当 $\hat c_j<1$ 或 $\hat c_j>n$ 时，该舍入过程会缩小 $\hat c_j$ 与 $c_j$ 之间的差距，从而确保误差仍然不超过误差界 $T_j$。
+因此，由并合界（union bound）可知，以至少 $\frac{3}{4}$ 的概率，
+对\emph{所有} $j\in[W]$ 都有 $|\hat c_j-c_j|\le T_j$ 且 $\hat c_j\in[1,n]$。
+\end{proof}
+
+\emph{在下文中，我们将假设对\emph{所有} $j$ 都成立不等式 $|\hat c_j-c_j|\le T_j$，且 $\hat c_j\in[1,n]$。} 根据 \cref{lem:hatcj}，该事件以至少 $3/4$ 的概率发生。
+下面我们定义用于划分区间 $[1,n]$ 的端点。
+
+\begin{definition}\label{def:interval_distance}
+设 $0<\varepsilon<1$。令 $t_1$ 为满足
+$\frac{n}{(1+\varepsilon)^{t_1-1}}\ge \frac{n}{\sqrt{W}}$
+的最大整数；令 $t_2$ 为满足
+$\frac{n}{\sqrt{W}}(1-\varepsilon\cdot t_2)\ge \frac{\varepsilon n}{\sqrt{W}}$
+的最大整数。
+注意 $t_1=\lfloor \log_{1+\varepsilon}\sqrt{W}+1\rfloor$，且 $t_2=\lfloor \frac{1}{\varepsilon}-1\rfloor$。
+定义端点 $B_i$ 如下：
+\[
+B_i=
+\begin{cases}
+    \frac{n}{(1+\varepsilon)^{i-1}} & \quad \text{若 $1\le i\le t_1$}\\
+    \frac{n}{\sqrt{W}}(1-\varepsilon\cdot (i-t_1)) & \quad \text{若 $t_1<i\le t_1+t_2$}\\     
+    1 & \quad \text{若 $i=t:=t_1+t_2+1$}
+\end{cases}
+\]
+\end{definition}
+
+根据上述定义，有如下事实。
+\begin{fact}\label{fact:distanceinterval}
+成立：
+\begin{enumerate}
+\item $t=t_1+t_2+1=O(\log_{1+\varepsilon}\sqrt{W}+1/\varepsilon)=O(\log W/\varepsilon)$.
+\item $\frac{n}{(1+\varepsilon)^{t_1}}<\frac{n}{\sqrt{W}}$，因此
+$B_{t_1}=\frac{n}{(1+\varepsilon)^{t_1-1}}=(1+\varepsilon)\frac{n}{(1+\varepsilon)^{t_1}}<(1+\varepsilon)\frac{n}{\sqrt{W}}$.
+\item $B_{t_1}-B_{t_1+1}\ge \frac{n}{\sqrt{W}}-(1-\varepsilon)\frac{n}{\sqrt{W}}=\frac{\varepsilon n}{\sqrt{W}}$，
+且
+$B_{t_1}-B_{t_1+1}<(1+\varepsilon)\frac{n}{\sqrt{W}}-(1-\varepsilon)\frac{n}{\sqrt{W}}=2\frac{\varepsilon n}{\sqrt{W}}$.
+\item 当 $i\le t_1$ 时，
+$B_{i-1}-B_i=(1+\varepsilon)B_i-B_i=\varepsilon B_i$；
+当 $i>t_1$ 时，
+$B_{i-1}-B_i\ge \frac{\varepsilon n}{\sqrt{W}}$。
+\item 由于对\emph{所有} $j\in[W]$ 都有 $\hat{c}_j\le n$，当我们调用
+\textsc{BinarySearch($\widehat{C},1,W,B_1$)} 时，永远不会访问到满足 $\hat{c}_m>B_1$ 的元素。
+因此 $\ell$ 始终保持为 $1$，并且当 $\ell=r$ 时，返回的下标 $j_1=1$。
+\end{enumerate}
+\end{fact}
+
+接下来证明：以这种方式定义的端点 $B_i$ 构成了关于 $C$ 与 $T=(T_1,\dots,T_W)$ 的 $[1,n]$ 的一个有效离散化。
+\begin{lemma}\label{lem:discretization_distance}
+假设 \cref{lem:hatcj} 中所述事件发生。则在 \cref{def:interval_distance} 中定义的端点序列 $(B_1,\dots,B_t)$
+是关于 $C$ 的一个有效离散化，并且对每个 $c_j$（$j\in[W]$）其误差上界为
+$T_j=\frac{\varepsilon}{8}\cdot\max\left\{\frac{n}{\sqrt{W}},\,c_j\right\}$。
+\end{lemma}
+
+\begin{proof}
+定义 $B_0=\infty$ 且 $B_{t+1}=-\infty$。
+将序列 $(\hat{c}_1,\dots,\hat{c}_W)$ 视为对 $C=(c_1,\dots,c_W)$ 的近似。根据先前的假设，对所有 $j$ 都有
+$|\hat c_j-c_j|\le T_j$，且 $\hat c_j\in[1,n]$。
+因此，要证明 $(B_1,\dots,B_t)$ 是关于 $C$ 与误差界 $T=(T_1,\dots,T_W)$ 的 $[1,n]$ 的一个有效离散化，只需证明：对任意 $1\le j\le W$、$1\le i\le t-1$，若 $B_{i+1}\le c_j\le B_i$，则
+\[
+T_j<\min\{B_{i-1}-B_i,\; B_{i+1}-B_{i+2}\}.
+\]
+
+现在固定任意 $j\in[W]$，设 $c_j$ 落在某个区间 $[B_{i+1},B_i]$ 中（其中 $i\in[t-1]$）。我们利用 \cref{fact:distanceinterval} 的性质分情形讨论。
+
+\paragraph{情形 (I)：$i\le t_1-2$}
+此时，对任意 $2\le i\le t_1-2$ 有 $B_{i-1}-B_i=\varepsilon B_i$，而当 $i=1$ 时 $B_{i-1}-B_i=\infty$。
+另外，
+$B_{i+1}-B_{i+2}=\varepsilon B_{i+2}=\frac{\varepsilon}{(1+\varepsilon)^2}B_i$。
+因此
+\[
+\min\{B_{i-1}-B_i,B_{i+1}-B_{i+2}\}
+=\frac{\varepsilon}{(1+\varepsilon)^2}B_i
+>\frac{\varepsilon}{8}B_i,
+\]
+其中最后一个不等式来自 $(1+\varepsilon)^2\le 4$。
+
+注意在该情形下有 $B_i\ge c_j\ge B_{i+1}>\frac{n}{\sqrt{W}}$。
+因此
+\[
+T_j=\frac{\varepsilon}{8}\cdot\max\left\{\frac{n}{\sqrt{W}},c_j\right\}
+=\frac{\varepsilon}{8}\cdot c_j
+\le \frac{\varepsilon}{8}\cdot B_i
+<\min\{B_{i-1}-B_i,B_{i+1}-B_{i+2}\}.
+\]
+
+\paragraph{情形 (II)：$i=t_1-1$}
+此时 $B_{i-1}-B_i=B_{t_1-2}-B_{t_1-1}=\varepsilon B_{t_1-1}$，
+并且
+\[
+B_{i+1}-B_{i+2}=B_{t_1}-B_{t_1+1}
+\ge \frac{\varepsilon n}{\sqrt{W}}
+>\frac{\varepsilon}{1+\varepsilon}B_{t_1}
+=\frac{\varepsilon}{(1+\varepsilon)^2}B_{t_1-1}.
+\]
+此外，$B_i=B_{t_1-1}\ge c_j\ge B_{i+1}=B_{t_1}\ge \frac{n}{\sqrt{W}}$，从而
+\[
+T_j=\frac{\varepsilon}{8}\cdot\max\left\{\frac{n}{\sqrt{W}},c_j\right\}
+=\frac{\varepsilon}{8}c_j
+\le \frac{\varepsilon}{8}B_{t_1-1}
+<\frac{\varepsilon}{(1+\varepsilon)^2}B_{t_1-1}
+=\min\{B_{i-1}-B_i,B_{i+1}-B_{i+2}\}.
+\]
+
+\paragraph{情形 (III)：$i=t_1$}
+此时 $B_{i-1}-B_i=\varepsilon B_i=\varepsilon B_{t_1}$，
+并且
+$B_{i+1}-B_{i+2}=\frac{\varepsilon n}{\sqrt{W}}>\frac{\varepsilon}{1+\varepsilon}B_{t_1}$。
+另外 $c_j\le B_{t_1}<(1+\varepsilon)\frac{n}{\sqrt{W}}$。
+因此
+\[
+T_j=\frac{\varepsilon}{8}\cdot\max\left\{\frac{n}{\sqrt{W}},c_j\right\}
+\le \frac{(1+\varepsilon)\varepsilon}{8}\frac{n}{\sqrt{W}}
+<\frac{\varepsilon}{1+\varepsilon}B_{t_1}
+=\min\{B_{i-1}-B_i,B_{i+1}-B_{i+2}\}.
+\]
+
+\paragraph{情形 (IV)：$i>t_1$}
+此时，对任意 $t_1<i\le t-2$ 有
+$B_{i-1}-B_i\ge \frac{\varepsilon n}{\sqrt{W}}$ 且
+$B_{i+1}-B_{i+2}\ge \frac{\varepsilon n}{\sqrt{W}}$；而当 $i=t-1$ 时 $B_{i+1}-B_{i+2}=\infty$。
+因此
+\[
+\min\{B_{i-1}-B_i,B_{i+1}-B_{i+2}\}\ge \frac{\varepsilon n}{\sqrt{W}}.
+\]
+此外，$c_j\le B_i\le B_{t_1+1}<\frac{n}{\sqrt{W}}$，从而
+\[
+T_j=\frac{\varepsilon}{8}\cdot\max\left\{\frac{n}{\sqrt{W}},c_j\right\}
+=\frac{\varepsilon}{8}\cdot\frac{n}{\sqrt{W}}
+<\min\{B_{i-1}-B_i,B_{i+1}-B_{i+2}\}.
+\]
+引理得证。
+\end{proof}
+
+\subsection{算法描述}
+
+现在我们可以利用基于二分查找的算法来对序列 $C=(c_1,\dots,c_W)$ 进行简洁近似，从而估计单链接聚类代价 $\cost(G)$。
+该算法仅需在估计数组
+$\widehat{C}=\{\hat c_1,\dots,\hat c_W,0\}$
+上，以 \cref{def:interval_distance} 中定义的搜索键 $B_1,\dots,B_t$ 运行二分查找过程 \cref{alg:binarysearch}，
+其中 $\hat c_j$ 是对 $c_j$ 的估计量（定义见 \cref{lem:hatcj}）。
+随后得到对应的下标 $\hat j_1,\dots,\hat j_t$。
+对 $i\in\{1,\dots,t-1\}$，令 $\hat J_i=\{\hat j_i,\dots,\hat j_{i+1}-1\}$。
+注意 $\hat J_1,\dots,\hat J_{t-1}$ 构成对下标集合 $[W]=\{1,\dots,W\}$ 的一个划分。
+对任意 $j\in \hat J_i$，我们定义 $\bar c_j=B_i$ 作为 $c_j$ 的估计，并使用这些 $\bar c_j$ 来估计代价 $\cost(G)$。%
+
+\begin{algorithm}[h!]
+    \DontPrintSemicolon
+    \caption{\textsc{AppCost}($G,\varepsilon,W,d$)}
+    \label{alg:appcost}
+    \SetKwInOut{Input}{input}
+    \SetKwInOut{Output}{output}
+    \Input{图 $G$，近似参数 $\varepsilon$，最大权重 $W$，平均度数 $d$}
+    \Output{用于估计 $\cost(G)$ 的 $\widehat{\cost}(G)$}
+    \BlankLine
+    根据 \cref{def:interval_distance} 设定 $t$，并设参数 $k=\sqrt{W}$，
+    $d^{(G)}=d\cdot\left\lceil\frac{4k}{\varepsilon}\right\rceil$\;
+    \For{$1\le i\le t$}{
+        根据 \cref{def:interval_distance} 设定 $B_i$\;
+        调用 \textsc{BinarySearch}$(\widehat{C},1,W,B_i)$ 并得到输出下标 $\hat j_i$，
+        其中 $\widehat{C}=(\hat c_1,\dots,\hat c_W,1)$，
+        且每个 $\hat c_j=\min\{\max\{\hat c'_j,1\},n\}$，其中 $\hat c'_j$
+        是以参数 $G$、$H=G_j$、$\varepsilon/8$、
+        $k=\sqrt{W}$、$d$、$\delta=1/(4W)$ 运行 \cref{alg:median-trick} 的输出\;
+        %
+        \tcp*{为保证一致性，若某个 $\hat c_j$ 先前已被估计过，则复用其已存储的值}\label{alg:appcostline4}\;
+    }
+    对每个 $i\in\{1,\dots,t-1\}$ 以及 $j\in \hat J_i:=\{\hat j_i,\dots,\hat j_{i+1}-1\}$，
+    定义 $\bar c_j=B_i$
+    \tcp*{$\bar c_j$ 仅用于分析}\label{alg:appline5}\;
+    令 $\widehat{\cost}(G)=\frac{1}{2}\sum_{i=1}^{t-1}(\hat j_{i+1}-\hat j_i)\cdot(B_i^2-B_i)$\label{alg:appcostline6}\;
+    输出 $\widehat{\cost}(G)$ 以及序列 $\{\hat j_1,\dots,\hat j_t\}$\;
+\end{algorithm}
+
+算法的伪代码如 \cref{alg:appcost} 所示。需要强调的是，我们并不需要访问估计数组 $\widehat{C}$ 中的所有值；
+相反，我们只需访问二分查找过程中路径上涉及到的那些 $\hat c_m$。
+此外，为确保 $\hat C$ 的一致性，若某个 $\hat c_m$ 之前已被访问过，我们会复用其存储的估计值。
+直观地说，这意味着我们只需要对 $O(\poly\log W)$ 个子图 $G_j$ 近似其连通分量数。
+
+区间端点按 \cref{def:interval_distance} 设置，这保证序列 $(B_1,\dots,B_t)$ 在 \cref{lem:discretization_distance} 所述的合适误差界下，构成关于 $C$ 的 $[1,n]$ 的一个有效离散化。
+此外，注意到给定 $\hat j_i$ 与 $B_i$ 后，\cref{alg:appline5,alg:appcostline6} 可在 $O(t)$ 时间内实现：我们只需使用估计量 $\widehat{\cost}(G)$ 的右端表达式（RHS）来估计 $\cost(G)$，而 $\bar c_j$ 的定义主要用于分析。
+
+\subsection{算法复杂度与近似比证明}
+
+我们首先给出对估计值 $\bar c_j$（$1\le j\le W$）的如下保证。
+\begin{lemma}\label{lem:bound_of_bar_cj}
+假设对\emph{所有} $j\in[W]$ 都成立不等式 $|\hat c_j-c_j|\le T_j$。则对\emph{所有} $j\in[W]$，
+\[
+|\bar c_j-c_j|\le 4\varepsilon\cdot\max\left\{\frac{n}{\sqrt{W}},\,c_j\right\}.
+\]
+\end{lemma}
+
+\begin{proof}
+由 \cref{lem:discretization_distance} 可知，端点序列 $(B_1,\dots,B_t)$ 关于序列 $(c_1,\dots,c_W)$ 及其误差界构成一个有效离散化，因此 \cref{lem:bound_of_xj} 的前提条件得以满足。又由于 $\bar c_j$ 是按区间定义的：若 $j\in \hat J_i$，则取代表值 $\bar c_j=B_i$，故可对该下标 $j$ 直接应用 \cref{lem:bound_of_xj}，得到
+\[
+B_{i+2}\le c_j\le B_{i-1}.
+\]
+根据 $\bar c_j$ 的定义，有：
+\begin{itemize}
+    \item 当 $i=1$ 时，
+    \[
+    |\bar c_j-c_j|\le B_i-B_{i+2}
+    =((1+\varepsilon)^2-1)B_{i+2}\le 3\varepsilon B_{i+2}\le 3\varepsilon c_j.
+    \]
+    \item 当 $1<i\le t_1-2$ 时，
+    若 $c_j>\bar c_j$，则
+    \[
+    0<c_j-\bar c_j\le B_{i-1}-B_i=\varepsilon B_i\le \varepsilon c_j.
+    \]
+    若 $c_j\le \bar c_j$，则
+    \[
+    0\le \bar c_j-c_j\le B_i-B_{i+2}
+    =((1+\varepsilon)^2-1)B_{i+2}\le 3\varepsilon\cdot c_j.
+    \]
+    \item 当 $i=t_1-1$ 时，
+    若 $c_j>\bar c_j$，则
+    \[
+    0<c_j-\bar c_j\le B_{i-1}-B_i=\varepsilon B_i\le \varepsilon c_j.
+    \]
+    若 $c_j\le \bar c_j$，则
+    \[
+    0\le \bar c_j-c_j\le B_{t_1-1}-B_{t_1+1}
+    <((1+\varepsilon)^2-(1-\varepsilon))\frac{n}{\sqrt{W}}
+    \le 4\varepsilon\frac{n}{\sqrt{W}},
+    \]
+    其中使用了 $B_{t_1-1}<(1+\varepsilon)^2\frac{n}{\sqrt{W}}$ 这一事实，而它又由
+    $B_{t_1}<(1+\varepsilon)\frac{n}{\sqrt{W}}$ 推出。
+    \item 当 $i=t_1$ 时，
+    若 $c_j>\bar c_j$，则
+    \[
+    0\le c_j-\bar c_j\le B_{i-1}-B_i=\varepsilon B_i\le \varepsilon c_j.
+    \]
+    若 $c_j\le \bar c_j$，则
+    \[
+    0\le \bar c_j-c_j\le B_{t_1}-B_{t_1+2}
+    <((1+\varepsilon)-(1-2\varepsilon))\frac{n}{\sqrt{W}}
+    =3\varepsilon\frac{n}{\sqrt{W}}.
+    \]
+    \item 当 $i=t_1+1$ 时，
+    若 $c_j>\bar c_j$，则
+    \[
+    0<c_j-\bar c_j\le B_{t_1}-B_{t_1+1}
+    <((1+\varepsilon)-(1-\varepsilon))\frac{n}{\sqrt{W}}
+    =2\varepsilon\frac{n}{\sqrt{W}}.
+    \]
+    若 $c_j\le \bar c_j$，则
+    \[
+    0\le \bar c_j-c_j\le B_{t_1+1}-B_{t_1+3}
+    =((1-\varepsilon)-(1-3\varepsilon))\frac{n}{\sqrt{W}}
+    =2\varepsilon\frac{n}{\sqrt{W}}.
+    \]
+    \item 当 $t_1+2\le i\le t-2$ 时，
+    $B_{i-1}-B_i=\frac{\varepsilon n}{\sqrt{W}}$，
+    且
+    $B_i-B_{i+2}=B_i-B_{i+1}+B_{i+1}-B_{i+2}=2\frac{\varepsilon n}{\sqrt{W}}$，
+    因此
+    \[
+    |\bar c_j-c_j|
+    \le \max\{B_{i-1}-B_i,\; B_i-B_{i+2}\}
+    \le 2\frac{\varepsilon n}{\sqrt{W}}.
+    \]
+    \item 当 $i=t-1$ 时，
+    $B_{i-1}-B_i=\frac{\varepsilon n}{\sqrt{W}}$ 且
+    $B_i-B_{i+1}\le 2\frac{\varepsilon n}{\sqrt{W}}$。
+    由于 $B_t\le c_j\le B_{t-2}$，可得
+    \[
+    |\bar c_j-c_j|
+    \le \max\{B_{t-2}-B_{t-1},\; B_{t-1}-B_t\}
+    \le 2\frac{\varepsilon n}{\sqrt{W}}.
+    \]
+    \item 当 $i=t$ 时，
+    \[
+    |\bar c_j-c_j|\le B_{t-1}-B_t=\frac{\varepsilon n}{\sqrt{W}}.
+    \]
+\end{itemize}
+因此，对\emph{所有} $1\le j\le W$，都有
+\[
+|\bar c_j-c_j|
+\le 4\varepsilon\cdot\max\left\{\frac{n}{\sqrt{W}},\,c_j\right\}.
+\]
+\end{proof}
+
+下面我们分析 \cref{alg:appcost} 的性能并证明 \cref{thm:cost_distance}。
+\distance*
+\begin{proof}[证明 \cref{thm:cost_distance}]
+由 \cref{lem:bound_of_bar_cj}，以至少 $\frac{3}{4}$ 的概率，对所有 $j\in[W]$ 有
+$|\bar c_j-c_j|\le 4\varepsilon\cdot\max\left\{\frac{n}{\sqrt{W}},c_j\right\}$。
+于是
+\[
+|\bar c_j^2-c_j^2|
+=|\bar c_j-c_j|\cdot|\bar c_j+c_j|
+\le |\bar c_j-c_j|\cdot(2c_j+|\bar c_j-c_j|)
+\]
+\[
+\le 4\varepsilon\cdot\max\left\{\frac{n}{\sqrt{W}},c_j\right\}\cdot
+6\max\left\{\frac{n}{\sqrt{W}},c_j\right\}
+\le 24\varepsilon\left(\frac{n^2}{W}+c_j^2\right).
+\]
+由于
+$\widehat{\cost}(G)=\frac{1}{2}\sum_{i=1}^{t-1}(\hat j_{i+1}-\hat j_i)\cdot(B_i^2-B_i)$，
+并根据 $\bar c_j$ 的定义，这等价于
+$\widehat{\cost}(G)=\frac{n(n-1)}{2}+\frac{1}{2}\sum_{j=1}^{W-1}(\bar c_j^2-\bar c_j)$。
+因此
+\begin{align*}
+|\cost(G)-\widehat{\cost}(G)|
+&=\frac{1}{2}\Big|\sum_{j=1}^{W-1}\big[(c_j^2-c_j)-(\bar c_j^2-\bar c_j)\big]\Big|
+\tag{由 $\cost(G)$ 与 $\widehat{\cost}(G)$ 的定义}\\
+&\le \frac{1}{2}\sum_{j=1}^{W-1}\Big(|c_j^2-\bar c_j^2|+|\bar c_j-c_j|\Big)\\
+&\le \frac{1}{2}\sum_{j=1}^{W-1}\Big(24\varepsilon\frac{n^2}{W}
++24\varepsilon c_j^2+4\varepsilon\frac{n}{\sqrt{W}}+4\varepsilon c_j\Big)
+\tag{应用 $\bar c_j$ 的误差界}\\
+&\le \frac{24}{2}\varepsilon n^2+\frac{24}{2}\varepsilon\sum_{j=1}^{W-1}(c_j^2-c_j)
++2\varepsilon n\sqrt{W}+14\varepsilon\sum_{j=1}^{W-1}c_j.
+\end{align*}
+由于 $\sqrt{W}\le n$，可得 $W\le n^2$。
+%
+由 \citep{chazelle2005approximating} 可知，最小生成树的权重为
+$\cost(\MST)=n-W+\sum_{j=1}^{W-1}c_j$，且 $\cost(\MST)=\sum_{i=1}^{n-1}w_i=\cost_1\le \cost(G)$。
+因此有
+\[
+\sum_{j=1}^{W-1}c_j=\cost(\MST)-n+W\le \cost(G)-n+W\le \cost(G)+n^2.
+\]
+从而
+\begin{align*}
+|\cost(G)-\widehat{\cost}(G)|
+&\le \frac{24}{2}\varepsilon n^2
++\frac{24}{2}\varepsilon\sum_{j=1}^{W-1}(c_j^2-c_j)
++2\varepsilon^2 n^2
++14\varepsilon(\cost(G)+n^2)\\
+&\le 102\varepsilon\cost(G)
+\end{align*}
+
+最后一个不等式成立是因为
+$\cost(G)=\frac{n(n-1)}{2}+\frac{1}{2}\sum_{j=1}^{W-1}(c_j^2-c_j)\ge \frac{n(n-1)}{2}$；
+当 $n\ge 2$ 时，$\cost(G)\ge \frac{1}{4}n^2$。
+将 $\varepsilon$ 替换为 $\varepsilon/102$ 即可得到 $(1+\varepsilon)$ 的近似因子。
+
+\paragraph{运行时间分析}
+注意 \cref{alg:appcost} 针对
+$t=O(\log W/\varepsilon)$ 个搜索键调用 \textsc{BinarySearch}，且每次调用 \textsc{BinarySearch} 需要 $O(\log W)$ 次比较。
+因此算法最多访问 $\widehat{C}$ 中 $O(\log^2 W/\varepsilon)$ 个估计值 $\hat c_j$。
+根据 \cref{cor:numberccappdelta}，每个 $\hat c_j$ 的估计可在
+$O(\frac{\sqrt{W}}{\varepsilon^2}d\log(\frac{\sqrt{W}}{\varepsilon}d)\cdot\log W)$ 时间内得到。
+因此 \cref{alg:appcost} 的运行时间为
+\[
+O\!\left(\frac{\log^2 W}{\varepsilon}\cdot\frac{\sqrt{W}}{\varepsilon^2}
+d\log\frac{\sqrt{W}d}{\varepsilon}\cdot\log W\right)
+=
+O\!\left(\frac{\sqrt{W}d}{\varepsilon^3}\log^4\frac{Wd}{\varepsilon}\right)
+=\tilde{O}\!\left(\frac{\sqrt{W}d}{\varepsilon^3}\right).
+\]
+\end{proof}
+
+\section{$k$-聚类代价的近似算法}\label{subsec:cost_k}
+
+回顾 $\cost(G)=\sum_{k=1}^{n}\cost_k=\sum_{k=1}^{n}\sum_{i=1}^{n-k}w_i$，
+其中 $\cost_k$ 是 $k$-SLC 的代价，且 $w_1,\dots,w_{n-1}$ 为最小生成树边权按非递减顺序排列后的序列。%
+下面我们给出一个用于近似 SLC 轮廓向量 $(\cost_1,\dots,\cost_n)$ 的算法，并证明 \cref{thm:profile}。
+\distanceprofile*
+%
+下文中，我们首先推导当 $k=c_j$（$1\le j\le W$）时量 $\cost_k$ 的表达式。基于该表达式，我们为 \cref{def:interval_distance} 中引入的每个端点 $B_i$（$1\le i\le t$）定义相应的量 $\overline{\cost}_{B_i}$。这些量构成我们的简洁表示。最后，我们定义一个轮廓 oracle：给定任意指定的 $k$，输出对 $\cost_k$ 的估计 $\widehat{\cost}_k$。
+%
+\subsection{目标函数重构}
+根据定义，我们可以将 $\cost_k$ 等价地表示为：
+\begin{align}
+    \cost_k
+    &=\sum_{i=1}^{n-k}w_i \nonumber\\
+    &=(n-c_1)\cdot 1+\cdots+(c_{w_{n-k}-2}-c_{w_{n-k}-1})\cdot (w_{n-k}-1)
+    +(c_{w_{n-k}-1}-k)\cdot w_{n-k} \nonumber\\
+    &=n+c_1+c_2+\cdots+c_{w_{n-k}-1}-k\cdot w_{n-k} \nonumber\\
+    &=n+\sum_{j=1}^{w_{n-k}-1}c_j-k\cdot w_{n-k}   \label{eqn:cost_k}
+\end{align}
+现在我们观察到：对任意给定的整数 $j\in\{1,\dots,W\}$，我们可以确定 MST 中权重至多为 $j$ 的边的数量。
+这使得我们能够计算 $\cost_k$，其中 $k$ 对应于 MST 中权重为 $j$ 的第一条边的秩（rank）。
+%
+我们有如下引理。
+\begin{lemma}\label{lem:costk}
+给定任意整数 $j\in\{1,\dots,W\}$，并定义 $k=c_j$，其中 $c_j$ 是 $G_j$ 的连通分量数量。
+这里 $G_j$ 是 $G$ 的一个子图，包含所有权重至多为 $j$ 的边。
+则有
+\[
+\cost_k=n+\sum_{i=1}^{j-1}c_i-c_j\cdot j.
+\]
+\end{lemma}
+
+\begin{proof}
+令 $n_j$ 表示 $\MST$ 中权重为 $j$ 的边的条数。由我们在 \Cref{thm:formula_cost} 中的分析可知，对任意 $1\le j\le W$，
+有 $n_j=c_{j-1}-c_j$，其中 $c_0=n$。
+因此，$\MST$ 中权重至多为 $j$ 的边的数量为
+\[
+n_1+n_2+\dots+n_j
+=(n-c_1)+(c_1-c_2)+\dots+(c_{j-1}-c_j)
+=n-c_j.
+\]
+由于 $k=c_j$，MST 中第 $(n-k)$ 小的边权为 $w_{n-k}=w_{n-c_j}=j$。
+将其代入 \Cref{eqn:cost_k} 即得引理结论。
+\end{proof}
+
+
+\subsection{算法描述}
+我们近似聚类轮廓的核心思路是：首先为非整数的 $B_i$（$1\le i\le t$）定义 $\overline{\cost}_{B_i}$，其中 $B_i$ 是 \cref{def:interval_distance} 中定义的区间端点。
+我们将使用 \cref{alg:appcost}：该算法以搜索键 $B_i$ 并按 \cref{alg:appcost} 中所述参数执行二分查找，最终返回下标 $\hat j_i$。
+将 \cref{lem:costk} 中的公式里 $j$ 替换为 $\hat j_i$，并将 $c_j$ 替换为 $\bar c_j=B_i$，得到：
+\begin{align}
+    \overline{\cost}_{B_i}
+    =n+\sum_{j=1}^{\hat j_i-1}\bar c_j-B_i\cdot \hat j_i
+    =n+\sum_{k=1}^{i-1}(\hat j_{k+1}-\hat j_k)\cdot B_k-B_i\cdot \hat j_i.
+    \label{eqn:cost_Bi}
+\end{align}
+
+该方法得到一个 $t$ 维向量 $(\overline{\cost}_{B_1},\dots,\overline{\cost}_{B_t})$，从而有效地对轮廓向量的“直方图”进行概括。
+具体算法见 \cref{alg:appprofile}。
+
+\begin{algorithm}[h!]
+    \DontPrintSemicolon
+    \caption{\textsc{AppProfile}($G,\varepsilon,W,d$)}
+    \label{alg:appprofile}
+    从 \cref{alg:appcost} \textsc{AppCost($G,\varepsilon,W,d$)} 获取序列 $\{\hat j_1,\dots,\hat j_t\}$\;
+    根据 \cref{def:interval_distance} 设定 $t$\;
+    令 $\overline{\cost}_{B_1}=0$\;
+    \For{$i\in\{2,\dots,t\}$}{
+        根据 \cref{def:interval_distance} 设定 $B_i$\;
+        令 $\overline{\cost}_{B_i}=n-B_i\cdot \hat j_i+\sum_{k=1}^{i-1}
+        (\hat j_{k+1}-\hat j_k)\cdot B_k$\;
+    }
+    输出向量 $(\overline{\cost}_{B_1},\dots,\overline{\cost}_{B_t})$\;
+\end{algorithm}
+
+给定 $\{B_1,\dots,B_t\}$、向量 $(\overline{\cost}_{B_1},\dots,\overline{\cost}_{B_t})$，以及任意指定整数 $k\in[1,n]$ 且满足 $B_{i+1}\le k<B_i$，我们定义 $\widehat{\cost}_k=\overline{\cost}_{B_{i+1}}$ 作为 $\cost_k$ 的估计，如 \cref{alg:profile_oracle} 所述。
+
+\begin{algorithm}[h!]
+    \DontPrintSemicolon
+    \caption{\textsc{ProfileOracle}($k,\{B_1,\dots,B_t\},(\overline{\cost}_{B_1},\dots,\overline{\cost}_{B_t})$)}
+    \label{alg:profile_oracle}
+    定义 $B_0=\infty$\;
+    在 $(B_0,B_1,\dots,B_t)$ 上使用二分查找，找到下标 $i$ 使得 $B_{i+1}\le k<B_i$\;
+    输出 $\widehat{\cost}_k:=\overline{\cost}_{B_{i+1}}$\;
+\end{algorithm}
+
+我们称向量 $(\overline{\cost}_{B_1},\dots,\overline{\cost}_{B_t})$ 为向量 $(\widehat{\cost}_1,\dots,\widehat{\cost}_n)$ 的\emph{简洁表示（succinct representation）}。%
+我们称 \cref{alg:profile_oracle} 为\emph{轮廓 oracle（profile oracle）}，因为它可以将任意下标 $k$ 作为输入并返回 $\widehat{\cost}_k$。
+
+\subsection{算法复杂度与近似比证明}
+% \paragraph{\Cref{alg:appprofile,alg:profile_oracle} 的分析。}
+下面我们分析 \cref{alg:appprofile,alg:profile_oracle}。具体而言，我们将证明向量 $(\widehat{\cost}_1,\dots,\widehat{\cost}_n)$ 是对轮廓向量 $(\cost_1(G),\dots,\cost_n(G))$ 的良好近似。
+我们先给出每个单独的 $\widehat{\cost}_k$ 的误差界，然后再对误差总和进行界定并给出 \cref{thm:profile} 的证明。
+
+\begin{fact}\label{fact:B_i-B_i+3}
+对任意 $1\le i\le t-3$，有
+$B_i-B_{i+3}\le 8\varepsilon\cdot\max\{B_{i+1},\frac{n}{\sqrt{W}}\}$。
+\end{fact}
+
+\begin{proof}
+根据 \cref{def:interval_distance}，当 $i+3\le t_1$（即 $i\le t_1-3$）时，
+$B_i=\frac{n}{(1+\varepsilon)^{i-1}}$ 且 $B_{i+3}=\frac{n}{(1+\varepsilon)^{i+2}}$。
+因此，由于 $\frac{1}{1+\varepsilon}\ge 1-2\varepsilon$，
+\[
+B_i-B_{i+3}
+=\left((1+\varepsilon)-\frac{1}{(1+\varepsilon)^2}\right)\frac{n}{(1+\varepsilon)^i}
+\le (1+\varepsilon-(1-2\varepsilon)^2)B_{i+1}
+\le 5\varepsilon B_{i+1}.
+\]
+当 $i=t_1-2$ 时，
+\[
+B_i-B_{i+3}=(1+\varepsilon)^2B_{t_1}-B_{t_1+1}
+=(2\varepsilon+\varepsilon^2)B_{t_1}+(B_{t_1}-B_{t_1+1}).
+\]
+由于 $B_{t_1}-B_{t_1+1}<2\frac{\varepsilon n}{\sqrt{W}}$ 且
+$B_{t_1}<(1+\varepsilon)\frac{n}{\sqrt{W}}<2\frac{n}{\sqrt{W}}$，
+可得
+$B_i-B_{i+3}<3\varepsilon B_{t_1}+2\frac{\varepsilon n}{\sqrt{W}}
+<6\frac{\varepsilon n}{\sqrt{W}}+2\frac{\varepsilon n}{\sqrt{W}}
+=8\varepsilon\frac{n}{\sqrt{W}}$。
+当 $i=t_1-1$ 时，
+\[
+B_i-B_{i+3}=(1+\varepsilon)B_{t_1}-B_{t_1+2}
+=\varepsilon B_{t_1}+(B_{t_1}-B_{t_1+1})+\frac{\varepsilon n}{\sqrt{W}}
+<2\frac{\varepsilon n}{\sqrt{W}}+2\frac{\varepsilon n}{\sqrt{W}}+\frac{\varepsilon n}{\sqrt{W}}
+=5\varepsilon\frac{n}{\sqrt{W}}.
+\]
+当 $i=t_1$ 时，
+\[
+B_i-B_{i+3}=B_{t_1}-B_{t_1+3}
+=(B_{t_1}-B_{t_1+1})+2\frac{\varepsilon n}{\sqrt{W}}
+<2\frac{\varepsilon n}{\sqrt{W}}+2\frac{\varepsilon n}{\sqrt{W}}
+=4\varepsilon\frac{n}{\sqrt{W}}.
+\]
+当 $i\ge t_1+1$ 时，
+$B_i-B_{i+3}=3\varepsilon\frac{n}{\sqrt{W}}$，从而事实得证。
+\end{proof}
+
+下面的引理给出了单个 $\widehat{\cost}_k$ 的误差界。为便于说明，先观察
+\[
+|\widehat{\cost}_k-\cost_k|
+=|\overline{\cost}_{B_{i+1}}-\cost_k|
+\le |\overline{\cost}_{B_{i+1}}-\cost_{c_{j_{i+1}}}|
++|\cost_{c_{j_{i+1}}}-\cost_k|,
+\]
+其中 $j_{i+1}$ 是满足 $\hat{c}_{j_{i+1}}\le B_{i+1}$ 的最小下标。于是只需分别界定上式右端的两项：
+第一项反映用区间端点代表真实连通分量规模所带来的误差；第二项反映将 $c_{j_{i+1}}$ 与目标 $k$ 对齐时产生的误差。由于二者都受到相邻区间端点间距的控制，故总误差可以得到有效界定。
+%
+\begin{lemma}\label{lem:single_costk_error}
+假设 $\sqrt{W}\le n$，并令 $0<\varepsilon<1$ 为参数。则以至少 $3/4$ 的概率，对任意整数 $k\in\{1,\dots,n\}$，
+\cref{alg:profile_oracle} 会返回 $k$-聚类代价（即 $\cost_k$）的估计 $\widehat{\cost}_k$，并满足
+\begin{align*}
+|\widehat{\cost}_k-\cost_k|
+&\le 4\varepsilon\cdot\cost_k
++48\varepsilon\cdot\max\left\{k,\frac{n}{\sqrt{W}}\right\}\cdot \max\{w_{n-k},\, j_{i+1}\}\\
+&\le 4\varepsilon\cdot\cost_k
++48\varepsilon\cdot\max\left\{k,\frac{n}{\sqrt{W}}\right\}W.
+\end{align*}
+给定简洁表示 $(\overline{\cost}_{B_1},\dots,\overline{\cost}_{B_t})$ 后，算法的运行时间为
+$O\!\left(\log\!\left(\frac{\log W}{\varepsilon}\right)\right)$。
+\end{lemma}
+
+\begin{proof}
+我们先注意到：当 $\varepsilon<\frac{\sqrt{W}}{n}$ 时，我们可以直接在 $\tilde{O}(nd)\ll \tilde{O}(\frac{n^3}{W}d)=\tilde{O}(\frac{\sqrt{W}}{\varepsilon^3}d)$ 时间内精确求出最小生成树，并在线性时间内计算出精确的 SLC 轮廓向量。此时定理显然成立。
+因此，下文中我们假设 $\varepsilon\ge \frac{\sqrt{W}}{n}$。
+
+回顾 \cref{lem:bound_of_bar_cj}：以至少 $\frac{3}{4}$ 的概率，对所有 $j\in[W]$ 都有
+$|\bar c_j-c_j|\le 4\varepsilon\cdot\max\left\{\frac{n}{\sqrt{W}},c_j\right\}$。
+下文中我们将假设该事件发生。
+为简化记号，我们用 $j_i$ 表示 $\hat j_i$，即在 \cref{alg:appcost} 中以键值 $B_i$ 进行二分查找时返回的下标。
+由 $\overline{\cost}_{B_i}$ 与 $\cost_{c_{j_i}}(G)$ 的定义可得
+\begin{align*}
+|\overline{\cost}_{B_i}-\cost_{c_{j_i}}|
+&=\Big|(n+\sum_{j=1}^{j_i-1}\bar c_j-B_i\cdot j_i)-(n+\sum_{j=1}^{j_i-1}c_j-c_{j_i}\cdot j_i)\Big|\\
+&=\Big|\sum_{j=1}^{j_i-1}(\bar c_j-c_j)-B_i\cdot j_i+c_{j_i}\cdot j_i\Big|\\
+&\le \sum_{j=1}^{j_i-1}|\bar c_j-c_j|+|B_i-c_{j_i}|\cdot j_i\\
+&\le 4\varepsilon\sum_{j=1}^{j_i-1}c_j+4\varepsilon\cdot c_{j_i}\cdot j_i
+\tag{应用 $\bar c_j$ 的误差界}\\
+&=4\varepsilon(\cost_{c_{j_i}}-n+c_{j_i}\cdot j_i)+4\varepsilon\cdot c_{j_i}\cdot j_i
+\tag{由 \cref{lem:costk}}\\
+&\le 4\varepsilon\cdot \cost_{c_{j_i}}+8\varepsilon\cdot c_{j_i}\cdot j_i.
+\end{align*}
+
+当 $k=B_1=n$ 时，由于 $\widehat{\cost}_{B_1}=0$ 且 $\cost_n=0$，因此 $|\widehat{\cost}_k-\cost_k|=0$。
+对满足 $B_{i+1}\le k<B_i$ 的 $k$（其中 $1\le i\le t-1$），我们用 $\cost_{B_{i+1}}$ 来估计 $\cost_k$，从而有
+\begin{align*}
+|\widehat{\cost}_k-\cost_k|
+&\le |\overline{\cost}_{B_{i+1}}-\cost_{c_{j_{i+1}}}|
++|\cost_{c_{j_{i+1}}}-\cost_k|\\
+&\le 4\varepsilon(\cost_{c_{j_{i+1}}}+2c_{j_{i+1}}\cdot j_{i+1})
++|\cost_{c_{j_{i+1}}}-\cost_k|\\
+&\le 4\varepsilon(\cost_k+|\cost_{c_{j_{i+1}}}-\cost_k|+2B_i\cdot j_{i+1})
++|\cost_{c_{j_{i+1}}}-\cost_k|
+\tag{因为 $c_{j_{i+1}}\le B_i$}\\
+&\le 4\varepsilon(\cost_k+2B_i\cdot j_{i+1})
++5|\cost_{c_{j_{i+1}}}-\cost_k|
+\tag{因为 $\varepsilon<1$}\\
+&\le 4\varepsilon\cdot\cost_k
++8\varepsilon\cdot \max\left\{k,\frac{n}{\sqrt{W}}\right\}\cdot j_{i+1}
++|\cost_{c_{j_{i+1}}}-\cost_k|
+\tag{因为 $B_i\le B_{i+1}+\varepsilon\max\{B_{i+1},\frac{n}{\sqrt{W}}\}\le 2\max\{k,\frac{n}{\sqrt{W}}\}$}.
+\end{align*}
+因此，下面只需界定 $|\cost_{c_{j_{i+1}}}-\cost_k|$。
+
+\paragraph{情形 (I)：$c_{j_{i+1}}\le k$}
+此时 $\cost_k\le \cost_{c_{j_{i+1}}}$ 且 $w_{n-k}\le j_{i+1}$。
+由于 $\cost_k=\sum_{j=1}^{n-k}w_j$，有
+\[
+|\cost_{c_{j_{i+1}}}-\cost_k|
+=\cost_{c_{j_{i+1}}}-\cost_k
+=\sum_{j=n-k+1}^{n-c_{j_{i+1}}}w_j
+\le (k-c_{j_{i+1}})\cdot w_{n-c_{j_{i+1}}}
+=(k-c_{j_{i+1}})\cdot j_{i+1}.
+\]
+当 $i=t-2$ 时，$c_{j_{i+1}}\ge B_t=1$ 且 $k\le B_i\le B_{t-2}=2\frac{\varepsilon n}{\sqrt{W}}$，因此
+\[
+|\cost_{c_{j_{i+1}}}-\cost_k|\le 2\varepsilon\frac{n}{\sqrt{W}}\cdot j_{i+1}.
+\]
+
+当 $i+3\le t$（即 $i\le t-3$）时，注意到 $j_{i+1}\in \hat J_{i+1}$，因此可将 \cref{lem:bound_of_xj} 应用于索引 $i+1$，得到
+\[
+B_{i+3}\le c_{j_{i+1}}\le B_i.
+\]
+从而 $k-c_{j_{i+1}}\le B_i-B_{i+3}$。
+由 \cref{fact:B_i-B_i+3}，有
+\[
+B_i-B_{i+3}\le 8\varepsilon\cdot\max\left\{B_{i+1},\frac{n}{\sqrt{W}}\right\}\le 8\varepsilon\cdot\max\left\{k,\frac{n}{\sqrt{W}}\right\}.
+\]
+因此
+\[
+|\cost_{c_{j_{i+1}}}-\cost_k|
+\le 8\varepsilon\cdot\max\left\{k,\frac{n}{\sqrt{W}}\right\}\cdot j_{i+1}.
+\]
+从而
+\[
+|\widehat{\cost}_k-\cost_k|
+\le 4\varepsilon\cdot\cost_k
++(8\varepsilon+5\cdot 8\varepsilon)\max\left\{k,\frac{n}{\sqrt{W}}\right\}\cdot j_{i+1}
+=4\varepsilon\cdot\cost_k
++48\varepsilon\cdot\max\left\{k,\frac{n}{\sqrt{W}}\right\}\cdot j_{i+1}.
+\]
+
+\paragraph{情形 (II)：$k<c_{j_{i+1}}$}
+此时 $\cost_{c_{j_{i+1}}}\le \cost_k$ 且 $j_{i+1}\le w_{n-k}$。
+我们有
+\[
+|\cost_{c_{j_{i+1}}}-\cost_k|
+=\cost_k-\cost_{c_{j_{i+1}}}
+=\sum_{j=n-c_{j_{i+1}}+1}^{n-k}w_j
+\le (c_{j_{i+1}}-k)\cdot w_{n-k}
+\le (B_i-B_{i+1})\cdot w_{n-k}.
+\]
+当 $i<t_1$ 时，$B_i-B_{i+1}=\varepsilon B_{i+1}\le \varepsilon k$；
+当 $i\ge t_1$ 时，$B_i-B_{i+1}=\varepsilon\frac{n}{\sqrt{W}}$。因此
+\[
+B_i-B_{i+1}\le \varepsilon\cdot\max\left\{k,\frac{n}{\sqrt{W}}\right\}.
+\]
+于是
+\[
+|\widehat{\cost}_k-\cost_k|
+\le 4\varepsilon\cdot\cost_k
++8\varepsilon\cdot\max\left\{k,\frac{n}{\sqrt{W}}\right\}\cdot j_{i+1}
++8\varepsilon\cdot\max\left\{k,\frac{n}{\sqrt{W}}\right\}\cdot w_{n-k}.
+\]
+综上，由于 $\max\{w_{n-k},j_{i+1}\}\le W$，
+\begin{align*}
+|\widehat{\cost}_k-\cost_k|
+&\le 4\varepsilon\cdot\cost_k
++48\varepsilon\cdot\max\left\{k,\frac{n}{\sqrt{W}}\right\}\cdot \max\{w_{n-k},j_{i+1}\}\\
+&\le 4\varepsilon\cdot\cost_k
++48\varepsilon\cdot\max\left\{k,\frac{n}{\sqrt{W}}\right\}W
+\end{align*}
+
+\paragraph{运行时间分析}
+对任意 $k$，在给定简洁表示后，只需通过二分查找找到满足 $B_{i+1}\le k<B_i$ 的最小下标 $i$。
+因此，\cref{alg:profile_oracle} 的运行时间为 $O(\log t)=O(\log(\frac{\log W}{\varepsilon}))$。
+\end{proof}
+%
+注意，当 $k$ 非常接近 $n$ 时，在亚线性时间内以常数因子精度估计 $\cost_k$ 变得不可能。
+例如当 $k=n-1$ 时，估计 $\cost_k$ 等价于找出图中的最小边权——这本质上是一个难以在亚线性时间内完成的任务。
+因此，在亚线性时间约束下，不存在能够对任意 $k$ 都给出具有常数因子近似保证的估计 $\widehat{\cost}_k$ 的算法。%
+不过，我们在 \Cref{thm:profile} 中证明：$\widehat{\cost}_k$ 的\textit{平均}误差界为 $\varepsilon\cdot \cost_k$，即
+$\sum_{k=1}^{n}|\widehat{\cost}_k-\cost_k|\le \varepsilon\sum_{k=1}^{n}\cost_k$。%
+
+
+\begin{proof}[证明 \Cref{thm:profile}]
+当 $i<t_1$ 时，$B_i-B_{i+1}=\varepsilon B_{i+1}\ge \varepsilon B_{t_1}\ge \frac{\varepsilon n}{\sqrt{W}}$；
+当 $i\ge t_1$ 时，$B_i-B_{i+1}\ge \frac{\varepsilon n}{\sqrt{W}}$。
+由于 $\varepsilon\ge \frac{\sqrt{W}}{n}$，因此对每个 $i$ 都有 $B_i-B_{i+1}\ge 1$。于是由 \cref{lem:single_costk_error} 中对单个 $\widehat{\cost}_k$ 的误差界可得
+\begin{align*}
+\sum_{k=1}^{n}|\widehat{\cost}_k-\cost_k|
+&\le \sum_{i=1}^{t-1}\sum_{k\in[B_{i+1},B_i)}\left(
+4\varepsilon\cdot\cost_k
++48\varepsilon\cdot\max\left\{k,\frac{n}{\sqrt{W}}\right\}\cdot \max\{w_{n-k},j_{i+1}\}\right)\\
+&=4\varepsilon\sum_{k=1}^{n}\cost_k
++48\varepsilon\sum_{i=1}^{t}\sum_{k\in[B_{i+1},B_i)}
+\max\left\{k,\frac{n}{\sqrt{W}}\right\}\cdot\max\{w_{n-k},j_{i+1}\}\\
+&\le 4\varepsilon\cdot\cost(G)
++48\varepsilon\sum_{i=1}^{t_1}\sum_{k\in[B_{i+1},B_i)}k\cdot\max\{w_{n-k},j_{i+1}\}\\
+&+48\varepsilon\sum_{i=t_1+1}^{t}\sum_{k\in[B_{i+1},B_i)}\frac{n}{\sqrt{W}}\cdot W\\
+&\hspace{2em}\tag{由 $\cost(G)$ 的定义以及 $\max\{w_{n-k},j_{i+1}\}\le W$}\\
+&\le 4\varepsilon\cdot\cost(G)+48\varepsilon\sum_{i=1}^{t_1}\sum_{k\in[B_{i+1},B_i)}k\cdot\max\{w_{n-k},j_{i+1}\}\\
+&+48\varepsilon\cdot\frac{1}{\varepsilon}\cdot\frac{\varepsilon n}{\sqrt{W}}\cdot\frac{n}{\sqrt{W}}W\\
+&\hspace{2em}\tag{因为 $t-t_1=t_2\le \frac{1}{\varepsilon}$，且当 $i\ge t_1$ 时 $B_i-B_{i+1}=\frac{n}{\sqrt{W}}$}\\
+&=4\varepsilon\cdot\cost(G)+48\varepsilon n^2
++48\varepsilon\sum_{i=1}^{t_1}\sum_{k\in[B_{i+1},B_i)}k\cdot\max\{w_{n-k},j_{i+1}\}\\
+&\le 196\varepsilon\cdot\cost(G)
++48\varepsilon\sum_{i=1}^{t_1}\sum_{k\in[B_{i+1},B_i)}k\cdot\max\{w_{n-k},j_{i+1}\}
+\tag{因为 $n^2\le 4\cost(G)$}.
+\end{align*}
+
+令
+$(*)=48\varepsilon\sum_{i=1}^{t_1}\sum_{k\in[B_{i+1},B_i)}k\cdot\max\{w_{n-k},j_{i+1}\}$，
+则我们只需界定 $(*)$。
+
+\paragraph{情形 (I)：$j_{i+1}\le w_{n-k}$}
+此时，由于 $\cost(G)=\sum_{i=1}^{n-1}(n-i)w_i=\sum_{k=1}^{n-1}k\cdot w_{n-k}$，有
+\[
+(*)\le 48\varepsilon\sum_{k=1}^{n-1}k\cdot w_{n-k}
+=48\varepsilon\cdot\cost(G).
+\]
+
+\paragraph{情形 (II)：$w_{n-k}\le j_{i+1}$}
+此时由于 $k<B_i$，有
+\[
+(*)\le 48\varepsilon\sum_{i=1}^{t_1}(B_i-B_{i+1})B_i\cdot j_{i+1}
+=48\varepsilon^2\sum_{i=1}^{t_1}B_{i+1}B_i\cdot j_{i+1}.
+\]
+下面界定 $\sum_{i=1}^{t_1}B_{i+1}B_i\cdot j_{i+1}$。
+
+一方面，
+\[
+\sum_{i=1}^{t_1}B_{i+1}B_i\cdot j_{i+1}
+=(1+\varepsilon)\sum_{i=1}^{t_1-1}B_{i+1}^2 j_{i+1}
+=(1+\varepsilon)\sum_{i'=2}^{t_1}B_{i'}^2 j_{i'}.
+\]
+另一方面，
+\[
+\sum_{i=1}^{t_1}B_{i+1}B_i\cdot j_{i+1}
+=\frac{1}{1+\varepsilon}\sum_{i=1}^{t_1-1}B_i^2 j_{i+1}.
+\]
+因此
+\begin{align*}
+\left((1+\varepsilon)-\frac{1}{1+\varepsilon}\right)
+\sum_{i=1}^{t_1}B_{i+1}B_i\cdot j_{i+1}
+&=\sum_{i=1}^{t_1-1}B_i^2 j_{i+1}-\sum_{i=2}^{t_1}B_i^2 j_i\\
+&=\sum_{i=1}^{t_1}B_i^2(j_{i+1}-j_i)-B_{t_1}^2 j_{t_1+1}+B_1^2 j_1.
+\end{align*}
+
+由 \cref{fact:distanceinterval} 可知 $j_1=1$。此外，当 $i\le t_1$ 时，$B_i\ge B_{t_1}\ge \frac{n}{\sqrt{W}}$。
+若 $\frac{n}{\sqrt{W}}\ge 2$，则 $B_i^2-B_i\ge \frac{B_i}{2}$；若 $n\ge 2$，则 $\frac{n(n-1)}{2}\ge \frac{n^2}{4}$。于是
+\[
+\widehat{\cost}(G)
+=\frac{n(n-1)}{2}+\frac{1}{2}\sum_{i=1}^{t-1}(j_{i+1}-j_i)(B_i^2-B_i)
+\ge \frac{n^2}{4}+\frac{1}{4}\sum_{i=1}^{t_1}B_i^2(j_{i+1}-j_i).
+\]
+
+由于 $\widehat{\cost}(G)$ 以 $(1+\varepsilon)$ 因子近似 $\cost(G)$，从而有
+\begin{align*}
+\frac{(1+\varepsilon)^2-1}{1+\varepsilon}
+\sum_{i=1}^{t_1}B_{i+1}B_i\cdot j_{i+1}
+&=\frac{3\varepsilon}{1+\varepsilon}
+\sum_{i=1}^{t_1}B_{i+1}B_i\cdot j_{i+1}\\
+&\le \sum_{i=1}^{t_1}B_i^2(j_{i+1}-j_i)+n^2\\
+&\le 4\widehat{\cost}(G)\\
+&\le 4(1+\varepsilon)\cost(G).
+\end{align*}
+也即
+\[
+\varepsilon\sum_{i=1}^{t_1}B_{i+1}B_i\cdot j_{i+1}
+\le \frac{4}{3}(1+\varepsilon)^2\cost(G)
+\le 6\cost(G).
+\]
+从而
+\[
+(*)=48\varepsilon^2\sum_{i=1}^{t_1}B_{i+1}B_i\cdot j_{i+1}
+\le 48\varepsilon\cdot 6\cost(G)
+=288\varepsilon\cdot\cost(G).
+\]
+
+综合以上分析可得
+\[
+\sum_{k=1}^{n}|\widehat{\cost}_k-\cost_k|
+\le (196+288)\varepsilon\cdot\cost(G)
+=484\varepsilon\cdot\cost(G).
+\]
+将 $\varepsilon$ 替换为 $\varepsilon/484$，即可得到 $(\widehat{\cost}_1,\dots,\widehat{\cost}_n)$ 的一个简洁表示，使得每个 $\widehat{\cost}_k$ 在\emph{平均意义}下都是 $(1+\varepsilon)$ 估计量。%
+
+\paragraph{运行时间分析}
+注意我们首先调用 \cref{alg:appcost} 得到序列 $\{j_0,j_1,\dots,j_t\}$，
+其耗时为 $O(\frac{\sqrt{W}d}{\varepsilon^3}\log^4\frac{Wd}{\varepsilon})$。
+给定该序列后，为估计每个 $\overline{\cost}_{B_i}$，
+我们需要对所有 $i\in[1,t]$ 计算 $\sum_{k=1}^{i-1}(j_{k+1}-j_k)\cdot B_k$，可在 $O(t)$ 时间内完成。
+因此，得到估计向量 $(\overline{\cost}_{B_1},\dots,\overline{\cost}_{B_t})$ 的时间为
+$O(t^2)=O(\log^2(\sqrt{W}/\varepsilon)/\varepsilon^2)$。
+故 \cref{alg:appprofile} 的运行时间为
+$O(\frac{\sqrt{W}d}{\varepsilon^3}\log^4\frac{Wd}{\varepsilon})$。
+%
+%
+\end{proof}
+
+% \section{查询复杂度下界}
+\section{距离情形的下界}
+下面基于 \xref{ch:sublinear-tools} 中介绍的 CRT 硬币判别引理，证明距离情形下的第一个查询复杂度下界结果。
+\distancelowerbound*
+\begin{proof}
+证明与 \citep{chazelle2005approximating} 中的相应证明高度相似，但需要将其调整到本文的设定中。
+我们首先定义两个加权图族 $\mathcal{P}_0$ 和 $\mathcal{P}_1$。$\mathcal{P}_i$（$i=0,1$）中的每一张图都是由 $n$ 个顶点构成的一条路径。在图族 $\mathcal{P}_0$ 中，我们生成一个随机的 $(n-1)$ 位比特串 $b_1\dots b_{n-1}$，其中每个比特独立地从 $\mathcal{D}_q^{0}$ 中采样，且 $q=1/\sqrt{W-1}$。若 $b_i=1$（或 $0$），则将路径上的第 $i$ 条边赋权为 $W$（或 $1$）。图族 $\mathcal{P}_1$ 的构造类似，只是每个比特从 $\mathcal{D}_q^{1}$ 中采样。
+
+考虑 $G\in\mathcal{P}_0\cup\mathcal{P}_1$。令 $T_W$ 为 $G$ 中权重为 $W$ 的边的条数。注意距离情形下图 $G$ 的 SLC 代价为
+\begin{align*}
+\cost(G)&=\sum_{i=1}^{n-1}(n-i)\cdot w_i
+=\sum_{i=1}^{n-1-T_W}(n-i)\cdot 1+\sum_{i=n-T_W}^{n-1}(n-i)\cdot W\\
+&=\sum_{i=T_W+1}^{n-1}i+\sum_{i=1}^{T_W}i\cdot W\\
+&=\frac{(T_W+1+n-1)(n-1-T_W)}{2} + W \cdot \frac{(T_W+1)T_W}{2}\\
+&=\frac{n(n-1)-T_W-T_W^2+W\cdot T_W^2+W\cdot T_W}{2}\\
+&=\frac{n(n-1)+(W-1)(T_W^2+T_W)}{2}.
+\end{align*}
+现在注意到：若 $G\in \mathcal{P}_0$，则 $\E[T_W]=\frac{n-1}{\sqrt{W-1}}(1+\varepsilon)$；若 $G\in \mathcal{P}_1$，则 $\E[T_W]=\frac{n-1}{\sqrt{W-1}}(1-\varepsilon)$。并且
+$\E[\cost(G)]=\Theta(n^2+(W-1)\cdot \frac{(n-1)^2}{W-1})=\Theta(n^2)$。
+
+\paragraph{情形 I} 若 $G\in \mathcal{P}_0$，则 $\E[T_W]=\frac{n-1}{\sqrt{W-1}}(1+\varepsilon)$。由 \Cref{thm:chernoff} 中的 Chernoff 界，
+\[
+\Pr[T_W<(1-\frac{\varepsilon}{2})\E[T_W]]
+\leq
+\mathrm{e}^{-\frac{\varepsilon^2(1+\varepsilon)(n-1)}{8\sqrt{W-1}}}
+\leq \mathrm{e}^{-\frac{\varepsilon^2 n}{8\sqrt{W}}}.
+\]
+由于 $\varepsilon\leq\frac{1}{2}$，所以以概率 $1-\mathrm{e}^{-\varepsilon^2 n/8\sqrt{W}}$ 有
+\[
+T_W\geq \frac{n-1}{\sqrt{W-1}}(1+\varepsilon)(1-\frac{\varepsilon}{2})
+\geq \frac{n-1}{\sqrt{W-1}}(1+\frac{\varepsilon}{4}).
+\]
+又因为 $\varepsilon>\frac{W^{1/4}}{\sqrt{40 n}}$，可得以至少
+$1-\mathrm{e}^{-\frac{40}{24}}\geq 0.8$ 的概率，
+\[
+\cost(G)\geq \frac{n(n-1)}{2}+\frac{(n-1)^2}{2}(1+\frac{\varepsilon}{4})^2+\frac{(n-1)\sqrt{W-1}}{2}(1+\frac{\varepsilon}{4}).
+\]
+
+\paragraph{情形 II} 若 $G\in \mathcal{P}_1$，则 $\E[T_W]=\frac{n-1}{\sqrt{W-1}}(1-\varepsilon)$，并且
+\[
+\Pr[T_W>(1+\frac{\varepsilon}{2})\E[T_W]]
+\leq
+\mathrm{e}^{-\frac{\varepsilon^2(1-\varepsilon) (n-1)}{12\sqrt{W-1}}}
+\leq \mathrm{e}^{-\frac{\varepsilon^2 n}{24\sqrt{W}}}.
+\]
+与上面类似，以至少 $1-\mathrm{e}^{-\varepsilon^2 n/24\sqrt{W}}$ 的概率，有
+\[
+T_W\leq \frac{n-1}{\sqrt{W-1}}(1-\varepsilon)(1+\frac{\varepsilon}{2})
+\leq \frac{n-1}{\sqrt{W-1}}(1-\frac{\varepsilon}{2}).
+\]
+由 $\varepsilon>\frac{W^{1/4}}{\sqrt{40 n}}$ 可知，以至少
+$1-\mathrm{e}^{-\frac{40}{24}}\geq 0.8$ 的概率，
+\[
+\cost(G)\leq \frac{n(n-1)}{2}+\frac{(n-1)^2}{2}(1-\frac{\varepsilon}{2})^2+\frac{(n-1)\sqrt{W-1}}{2}(1-\frac{\varepsilon}{2}).
+\]
+由于 $\varepsilon\leq\frac{1}{2}$，有 $2-\frac{\varepsilon}{4}\geq\frac{15}{8}\geq\frac{4}{3}$。
+因此，上述两个界之间的差至少为
+\[
+\frac{(n-1)^2}{2}(2-\frac{\varepsilon}{4})\frac{3\varepsilon}{4}
++\frac{(n-1)\sqrt{W-1}}{2}\frac{3\varepsilon}{4}
+\geq \varepsilon\frac{(n-1)^2}{2}.
+\]
+于是，任何能以相对误差 $\varepsilon/C$（其中 $C$ 为足够大的常数）估计 $\cost(G)$ 的算法，都可用于区分 $G\in\mathcal{P}_0$ 还是 $G\in\mathcal{P}_1$。由 \Cref{lem:CRT_lowerlemma}，任何解决该区分问题的算法平均需要 $\Omega(\sqrt{W}/\varepsilon^2)$ 次查询。
+
+现在将该结果推广到平均度数为任意 $d\ge 2-2/n$ 的图。令 $d=2m/n$，即图应具有 $m$ 条边。
+为获得平均度数为 $d$ 的图，我们向路径上的顶点添加额外边，使得每个顶点的度数均为 $\lceil d \rceil$ 或 $\lfloor d \rfloor$（可通过贪心地在当前度最小的两个顶点之间加边来实现）。
+所有新添加的边均赋权为 $W$。注意这不会改变最小生成树的权重，并且该权重仍由原始路径上的边权决定。
+对每个度为 $d_v$ 的顶点 $v$，我们对 $d_v$ 个元素随机均匀地选择一个排列，并按该顺序排列其邻接链表。将最终得到的图记为 $H$，原始路径记为 $G$。
+
+我们将证明：若某算法对 $H$ 做了 $q$ 次查询，则其期望意义下查询到 $G$ 中边的次数为 $O(q/d)$。
+注意到，在给定任意查询与回答历史的条件下，对顶点 $v$ 的一个“此前未查询过的邻居”进行查询时，返回一条来自 $G$ 的边的概率最多为 $2/i$，其中 $i$ 表示 $v$ 仍未被查询的邻居数。
+为简化分析，我们只对每个顶点的前 $\lfloor d/2 \rfloor$ 次查询计费，其余边“免费”揭示。
+揭示这些额外边的代价可归摊到前 $\lfloor d/2 \rfloor$ 次查询中。
+因此，任何仍存在未知邻居的顶点必处于“计费阶段”，从而至少还有 $\lfloor d/2 \rfloor$ 个未知邻居。
+于是，在给定查询历史的条件下，一次查询揭示原始路径 $G$ 中某条边的概率至多为 $2/\lfloor d/2\rfloor$。
+由期望的线性性，期望被查询到的此类边数至多为 $2q/\lfloor d/2\rfloor + R$，
+其中 $R=O(q/d)$ 为免费揭示的边数。
+因此，期望揭示的边数至多为 $C' q/d$，其中 $C'>0$ 为某常数。
+
+现在考虑任意算法，它以期望 $q$ 次查询计算 $\cost(G)$ 的 $(1+\varepsilon)$-近似。则该算法平均至多对路径做 $C'q/d$ 次查询。我们据此可将其用于在 $G$ 上解决问题，平均只需 $C' q/d$ 次查询（方法是先按上述方式构造 $H$，随后当在 $H$ 的查询触及路径边时，就对 $G$ 进行相应查询）。然而，如上所证，该问题平均需要 $\Omega(\sqrt{W}/\varepsilon^2)$ 次查询。因此，该算法在 $H$ 上必须进行 $\Omega(d\sqrt{W}/\varepsilon^2)$ 次查询。
+\end{proof}
+
+
+\section{本章小结}
+本章围绕距离情形下的单链接聚类，给出了两个主要结果。首先，本文基于子图中连通分量数量的估计，设计了一个用于近似聚类总代价 $\cost(G)$ 的亚线性时间算法，并证明其能够在 $\tilde{O}(\sqrt{W}d/\varepsilon^3)$ 的时间与查询复杂度内达到 $(1+\varepsilon)$ 近似。其次，本文进一步构造了用于近似整个轮廓向量 $(\cost_1,\dots,\cost_n)$ 的简洁表示算法，使得任意给定 $k$ 的 $k$-聚类代价都可以被快速恢复。
+
+除算法上界之外，本章还证明了相应的查询复杂度下界，说明在距离设定下，本文算法在对 $W$、$d$ 与 $\varepsilon$ 的依赖方面已经接近最优。下一章将转向相似度场景，展示当边权表示“越大越相似”时，该问题在算法结构与复杂度上将出现与距离情形明显不同的行为。

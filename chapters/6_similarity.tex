@@ -1,0 +1,899 @@
+% !TeX root = ../main.tex
+
+\chapter{相似度情形下的亚线性算法}\label{ch:similaritymeasure}
+
+\section{引言}
+% \paragraph{基于相似度的聚类}
+在前面统一框架与距离情形结果的基础上，本章进一步研究相似度情形下的单链接聚类代价估计问题。对于 \Cref{eqn:costG_similarity} 中定义的聚类总代价，我们得到如下结果。
+\begin{restatable}{thm}{similarity}
+\label{thm:cost_similarity}
+设 $G$ 为一加权图，其边权属于 $\{1,\dots,W\}$，平均（按无权计）度为 $d$。
+假设 $W\le n$，并令参数 $0<\varepsilon<1$。
+\cref{alg:appcost_sim} 输出相似度图中单链接聚类代价 $\cost^{(s)}(G)$ 的估计
+$\widehat{\cost^{(s)}}(G)$，并且以至少 $3/4$ 的概率满足
+\[
+(1-\varepsilon)\cost^{(s)}(G)\le \widehat{\cost^{(s)}}(G)\le
+(1+\varepsilon)\cost^{(s)}(G).
+\]
+该算法的查询复杂度与运行时间的期望均为
+$O(\frac{Wd}{\varepsilon^3}\log^4(\frac{Wd}{\varepsilon}))$。
+\end{restatable}
+
+本文同样给出一个亚线性时间算法，用于近似相似度图 $G$ 中的 SLC 轮廓向量，并得到如下定理。
+\begin{restatable}{thm}{similarityprofile}
+\label{thm:profile_sim}
+假设 $W\le n$ 且 $\varepsilon<1$。
+\cref{alg:appprofile_similarity} 生成一个简洁表示，用以表示对相似度图中 SLC 轮廓向量
+$(\cost_1^{(s)},\dots,\cost_n^{(s)})$ 的近似
+$(\widehat{\cost^{(s)}}_1,\dots,\widehat{\cost^{(s)}}_{n})$，并且以至少 $3/4$ 的概率满足
+\[
+\sum_{k=1}^{n}|\widehat{\cost^{(s)}}_k-\cost^{(s)}_k|\le \varepsilon\cdot\cost^{(s)}(G).
+\]
+该算法的查询复杂度与运行时间的期望均为
+$O(\frac{Wd}{\varepsilon^3}\log^4(\frac{Wd}{\varepsilon}))$。
+\end{restatable}
+
+类似地，上述定理意味着：对任意 $k$-聚类代价 $\cost_k^{(s)}$，本文都能够给出近似估计，其绝对误差在\emph{平均意义}下相当于对真实代价的 $(1+\varepsilon)$-近似。进一步地，给定该简洁表示以及任意指定的整数 $k\in\{1,\dots,n\}$，可以在
+$O(\log(\frac{\log W}{\varepsilon}))$ 时间内恢复 $\cost_k^{(s)}$ 的估计
+$\widehat{\cost^{(s)}}_k$。该估计满足
+$|\widehat{\cost^{(s)}}_k-\cost^{(s)}_k|=O(\varepsilon\cdot\max\{\cost^{(s)}_k,n\})$。
+%
+同样地，可以使用 median trick 将上述两个算法的成功概率提升到 $1-\delta$，代价是运行时间额外乘上一个 $O(\log(1/\delta))$ 的因子。
+此外，本文还给出如下下界，以说明用于估计 $\cost^{(s)}(G)$ 的算法在查询复杂度上已经接近最优。
+\begin{restatable}{thm}{similaritylowerbound}
+\label{thm:cost_similarity_lowerbound}
+令 $\sqrt{\frac{W}{40 n}}<\varepsilon<\frac{1}{2}$ 且 $W>10$。%
+任何算法若要以至少 $3/4$ 的成功概率在相似度图中对 SLC 代价 $\cost^{(s)}(G)$ 做 $(1+\varepsilon)$-近似，都需要进行
+$\Omega(dW/\varepsilon^2)$ 次查询。
+\end{restatable}
+
+\section{聚类总代价的近似算法}
+
+\Cref{thm:costsimformula} 给出的 $\cost^{(s)}(G)$ 表达式包含一系列乘积项
+$(c_j^{(s)}+n-1)\cdot(n-c_j^{(s)})$ 的求和。本文的基本思路是：在 $\tilde{O}(Wd\poly(1/\varepsilon))$ 时间内，以较小的加性误差估计这些乘积项。
+为此，注意到：使用 \cref{alg:appncc}，第一项 $c_j^{(s)}+n-1$ 可以以加性误差
+$O(\varepsilon n)$ 进行估计，这对我们的目的已足够。对于第二项
+$D_j:=n-c_j^{(s)}$，
+一个看似自然的想法是直接应用 \Cref{alg:appncc} 来近似它。然而，当 $c_j^{(s)}$ 很大（即接近 $n$）时，这样得到的加性误差会过大，无法满足需求。其根本原因在于：在相似度场景中，真正决定代价精度的往往不是连通分量总数 $c_j^{(s)}$ 本身，而是“已经发生了多少次有效合并”这一更小的量 $D_j=n-c_j^{(s)}$。特别是在高阈值区域，图中只出现少量高权边，$D_j$ 可能非常小；若仍以 $c_j^{(s)}$ 为对象进行估计，则一个相对于 $n$ 较小但绝对值不小的误差就足以淹没 $D_j$ 的真实规模。
+因此，本文不再直接近似 $c_j^{(s)}$，而是转而设计专门算法来估计 $D_j=n-c_j^{(s)}$。这一步也是相似度情形相较于距离情形更棘手的核心原因之一：距离情形中，本文主要关注的是“还剩多少连通块”；而在相似度情形中，更需要精细刻画“已经通过大权边连起来了多少结构”。
+
+
+\subsection{区间的离散化构造}
+注意到 $(D_1, \dots, D_W)$ 是一个取值范围在 $[0, n-1]$ 内的非递增数组。
+因此，可以像距离情形中那样，利用 \xref{sec:binarysearch} 中描述的二分查找，从而为该序列中的所有元素构造有效的估计器。具体而言，本文将在序列 $\widehat{D}=(\widehat{D}_1,\dots,\widehat{D}_W)$ 上进行二分查找，并使用新定义的搜索键（search keys）$B_i$。下面的引理给出 $\widehat{D}_j$ 的定义。
+%
+\begin{lemma}\label{lem:hatDj}
+对任意 $1\leq j\leq W$，令 $\widehat{D}_j=\min\{\max\{\widehat{D}_j',0\},n-1\}$，其中 $\widehat{D}_j'$ 是将 $G$、$H=G_j^{(s)}$、$\varepsilon/8$、$k=W$、$d$、$\delta=1/(8W)$ 作为输入时，由 \cref{cor:appncc_sim_delta} 输出的结果。
+%
+则以至少 $7/8$ 的概率，
+对\emph{所有} $1\leq j\leq W$，都有 $\widehat{D}_j\in[0,n-1]$，并且
+\[
+\abs{\widehat{D}_j-D_j}\leq T_j:=\frac{\varepsilon}{8}\cdot\max\left\{\frac{n}{W},\min\{D_j,n-D_j\}\right\}.
+\]
+\end{lemma}
+
+\begin{proof}
+根据 \cref{cor:appncc_sim_delta}，对任意 $j\in[W]$，可知以概率 $1-\varepsilon/(8W)$，估计量 $\widehat{D}_j'$ 满足
+\[
+\abs{\widehat{D}_j'-D_j}\leq
+\frac{\varepsilon}{8}\cdot\max\left\{\frac{n}{W},\min\{D_j,n-D_j\}\right\}=T_j.
+\]
+此外，通过将 $\widehat{D}_j'$ 取整（截断）为 $\widehat{D}_j=\min\{\max\{\widehat{D}_j',0\},n-1\}$，我们可以保证 $\widehat{D}_j\in[0,n-1]$。
+如果 $\widehat{D}_j'$ 落在区间 $[0,n-1]$ 之外，则该取整过程会缩小 $\widehat{D}_j$ 与 $D_j$ 之间的差距，从而确保误差仍不超过误差界 $T_j$。
+对所有估计量 $\widehat{D}_1,\dots,\widehat{D}_W$ 使用并集界，可得以至少 $\frac{7}{8}$ 的概率，
+对\emph{所有} $j\in [W]$，都有 $\widehat{D}_j\in[0,n-1]$，且 $\abs{\widehat{D}_j-D_j}\leq T_j$。
+\end{proof}
+
+\emph{在下文中，我们将假设对\emph{所有} $j$，不等式 $\abs{\widehat{D}_j-D_j}\leq T_j$ 成立，且 $\widehat{D}_j\in[0,n-1]$。}根据 \cref{lem:hatDj}，该事件发生的概率至少为 $7/8$。
+
+现在定义用于划分区间 $[0,n-1]$ 的若干子区间端点。
+\begin{definition}\label{def:interval_similarity}
+    令 $0<\varepsilon<1$。设 $t_1$ 为满足 $n-{t_1}\frac{\varepsilon n}{W}\ge n-\frac{n}{W}$ 的最大整数，$t_2$ 为满足 $n-(1+\varepsilon)^{t_2}\frac{n}{W}\ge 0.5n$ 的最大整数（即满足 $\frac{n}{2(1+\varepsilon)^{t_2}}\ge\frac{n}{W}$ 的最大整数），并令 $t_3$ 为满足 $\frac{n}{W}(1-t_3\varepsilon)\ge\frac{\varepsilon n}{W}$ 的最大整数。注意到 $t_1=\lfloor\frac{1}{\varepsilon}\rfloor$、$t_2=\lfloor\log_{1+\varepsilon}\frac{W}{2}\rfloor$，以及 $t_3=\lfloor\frac{1-\varepsilon}{\varepsilon}\rfloor$。
+    接着定义 $B_i$ 为
+    \[
+    B_i=
+    \begin{cases}
+        n-1 & \quad \text{若 $i=1$}\\
+        n-i\frac{\varepsilon n}{W} & \quad \text{若 $1< i\le t_1$}\\
+        n-(1+\varepsilon)^{i-t_1}\frac{n}{W} & \quad \text{若 $t_1<i\le t_1+t_2$}\\     
+        \frac{n}{2(1+\varepsilon)^{i-(t_1+t_2)}} & \quad \text{若 $t_1+t_2<i\le t_1+2t_2$}\\
+        \frac{n}{W}(1-(i-t_1-2t_2)\varepsilon) & \quad \text{若 $t_1+2t_2<i\le t_1+2t_2+t_3$}\\
+        0 & \quad \text{若 $i=t:=t_1+2t_2+t_3+1$}
+    \end{cases}
+    \]
+\end{definition}
+
+有如下事实。
+\begin{fact}\label{fact:interval_similarity}
+    有
+    \begin{enumerate}
+        \item $t=t_1+2t_2+t_3+1=O(\frac{2}{\varepsilon}+2\log_{1+\varepsilon}W)=O(\log W/\varepsilon)$。
+        \item 当 $1\le i\le t_1$ 时，$n-\frac{n}{W}\le B_i\le n$；
+        当 $t_1<i\le t_1+t_2$ 时，$0.5n\le B_i<n-\frac{n}{W}$；
+        当 $t_1+t_2<i\le t_1+2t_2$ 时，$\frac{n}{W}<B_i\le 0.5n$；
+        当 $t_1+2t_2<i\le t_1+2t_2+t_3$ 时，$\frac{\varepsilon n}{W}\le B_i<\frac{n}{W}$。
+        \item 相邻端点之间的间隔为
+        \[
+        B_{i-1}-B_i=
+        \begin{cases}
+            \frac{\varepsilon n}{W} & \quad \text{若 $1<i\le t_1$}\\
+            \varepsilon(1+\varepsilon)^{i-1}\frac{n}{W}=\varepsilon(n-B_{i-1}) & \quad \text{若 $t_1+2\le i\le t_1+t_2$}\\     
+            (1+\varepsilon)B_i-B_i=\varepsilon B_i & \quad \text{若 $t_1+t_2+2\le i\le t_1+2t_2$}\\
+            \frac{\varepsilon n}{W} & \quad \text{若 $t_1+2t_2+2\le i\le t_1+2t_2+t_3$}\\
+        \end{cases}
+        \]
+        \item $B_{t_1}-B_{t_1+1}\ge n-\frac{n}{W}-(n-(1+\varepsilon)\frac{n}{W})=\frac{\varepsilon n}{W}$.
+        $B_{t_1+t_2}-B_{t_1+t_2+1}\ge 0.5n-\frac{n}{2(1+\varepsilon)} =\frac{\varepsilon n}{2(1+\varepsilon)}=\varepsilon B_{t_1+t_2+1}$.
+        $B_{t_1+2t_2-1}-B_{t_1+2t_2}=\varepsilon B_{t_1+2t_2}\ge\frac{\varepsilon n}{W}$.
+        $B_{t_1+2t_2}-B_{t_1+2t_2+1}\ge\frac{n}{W}-\frac{n}{W}(1-\varepsilon)=\frac{\varepsilon n}{W}$。
+        \item
+     $n-(t_1+1)\frac{\varepsilon n}{W}<n-\frac{n}{W}$，因此 $B_{t_1}=n-t_1\frac{n}{W}<n-\frac{n}{W}(1-\varepsilon)$.
+$n-(1+\varepsilon)^{t_2+1}\frac{n}{W}<\frac{n}{2}$，
+        因此 $n-B_{t_1+t_2}>\frac{n}{2(1+\varepsilon)}$.
+$\frac{n}{2(1+\varepsilon)^{t_2+1}}<\frac{n}{W}$，
+        因此 $B_{t_1+2t_2}<(1+\varepsilon)\frac{n}{W}$.
+    \end{enumerate}
+\end{fact}
+
+对每个 $j\in[W]$，我们将误差上界定义为
+\[
+T_j=\frac{\varepsilon}{8}\max\left\{\frac{n}{W},\min\{D_j,n-D_j\}\right\}.
+\]
+接着，证明上面定义的 $B_i$ 序列关于 $(D_1,\dots,D_W)$ 以及误差界 $T=(T_1,\dots,T_W)$ 构成对区间 $[0,n-1]$ 的一个有效离散化（discretization）。
+\begin{lemma}\label{lem:discretization_similarity}
+在 \cref{def:interval_similarity} 中定义的端点序列 $(B_1,\dots,B_t)$，是关于 $(D_1,\dots,D_W)$ 及误差上界
+$T_j=\frac{\varepsilon}{8}\max\{\frac{n}{W},\min\{D_j,n-D_j\}\}$ 的 $[0,n-1]$ 的一个有效离散化。 %
+\end{lemma}
+
+\begin{proof}
+将序列 $(\widehat{D}_1, \dots, \widehat{D}_W)$ 视为 $D=(D_1,\dots,D_W)$ 的近似，其中每个 $\widehat{D}_j$ 如 \cref{lem:hatDj} 所定义。根据前述假设，对所有 $j$ 都有 $\widehat{D}_j\in[0,n-1]$ 且 $\abs{\widehat{D}_j - D_j}\leq T_j$。
+\junk{若令 $\widehat{D}'=(\widehat{D}_1+1,\dots,\widehat{D}_W+1)$，则 $\widehat{D}'$ 的每个条目属于 $[1,n]$，且 $\abs{\widehat{D}_j+1-(D_j+1)}=\abs{\widehat{D}_j-D_j}\leq T_j$。}
+现在固定任意 $j\in [W]$。假设 $D_j\in[B_{i+1},B_i]$。
+
+当 $i=1$ 时，$B_{i+1}-B_{i+2}=\frac{\varepsilon n}{W}>T_j$。
+
+当 $2\le i\le t_1-1$ 时，有 $B_{i-1}-B_{i}=\frac{\varepsilon n}{W}$
+且 $B_{i+1}-B_{i+2}\ge\frac{\varepsilon n}{W}$。
+此时 $D_j\ge B_{i+1}>n-\frac{n}{{W}}$，并且由于 $(1+\varepsilon)^2\leq4$，
+有 $T_j=\frac{\varepsilon n}{8 W} < \min\{B_{i-1}-B_i,B_{i+1}-B_{i+2}\}$。
+
+当 $i=t_1$ 时，有 $B_{i-1}-B_i=\frac{\varepsilon n}{W}$，
+且 $B_{i+1}-B_{i+2}=\varepsilon(n-B_{i+1})=\varepsilon(1+\varepsilon)\frac{n}{W}$。
+此时
+\[
+T_j=\frac{\varepsilon}{8}\max\{\frac{n}{W},n-D_j\}
+\le\frac{\varepsilon}{8}\max\{\frac{n}{W},n-B_{i+1}\}
+=\frac{\varepsilon}{8}(1+\varepsilon)\frac{n}{W}
+\le\min\{B_{i-1}-B_i,B_{i+1}-B_{i+2}\}.
+\]
+
+当 $i=t_1+1$ 时，有 $B_{i-1}-B_i\ge\frac{\varepsilon n}{W}$，
+且 $B_{i+1}-B_{i+2}=\varepsilon(n-B_{i+1})=\varepsilon(1+\varepsilon)^2\frac{n}{W}$。
+此时
+\[
+T_j=\frac{\varepsilon}{8}\max\{\frac{n}{W},n-D_j\}
+\le\frac{\varepsilon}{8}\max\{\frac{n}{W},n-B_{i+1}\}
+=\frac{\varepsilon}{8}(1+\varepsilon)^2\frac{n}{W}
+\le\max\{B_{i-1}-B_i,B_{i+1}-B_{i+2}\}.
+\]
+
+当 $t_1+2\le i\le t_1+t_2-2$ 时，有
+$B_{i-1}-B_i=\varepsilon(n-B_{i-1})=
+\frac{\varepsilon}{(1+\varepsilon)^2}(n-B_{i+1})$，
+且 $B_{i+1}-B_{i+2}=\varepsilon(n-B_{i+1})$。
+此时 $D_j\le B_{t_1+2}<n-\frac{n}{W}$，且 $D_j\ge B_{t_2-2}>0.5n$。因此
+\[
+T_j=\frac{\varepsilon}{8}(n-D_j)\le\frac{\varepsilon}{8}(n-B_{i+1})
+<\frac{\varepsilon}{(1+\varepsilon)^2}(n-B_{i+1})
+=\min\{B_{i-1}-B_i,B_{i+1}-B_{i+2}\}.
+\]
+
+当 $i=t_1+t_2-1$ 时，有 $B_{i-1}-B_i=\frac{\varepsilon}{(1+\varepsilon)^2}(n-B_{i+1})$。
+由于 $B_{i+1}\ge0.5n$，所以
+$B_{i+1}-B_{i+2}=B_{t_1+t_2}-B_{t_1+t_2+1}\ge\frac{\varepsilon n}{2(1+\varepsilon)}
+\ge\frac{\varepsilon}{1+\varepsilon}(n-B_{i+1})$。
+此时
+\[
+T_j=\frac{\varepsilon}{8}(n-D_j)\le\frac{\varepsilon}{8}(n-B_{i+1})
+\le\frac{\varepsilon}{(1+\varepsilon)^2}(n-B_{i+1})
+=\min\{B_{i-1}-B_i,B_{i+1}-B_{i+2}\}.
+\]
+
+当 $i=t_1+t_2$ 时，有
+$B_{i-1}-B_i=B_{t_1+t_2-1}-B_{t_1+t_2}=\frac{\varepsilon}{1+\varepsilon}(n-B_{t_1+t_2})
+>\frac{\varepsilon n}{2(1+\varepsilon)^2}$，
+且 $B_{i+1}-B_{i+2}=\varepsilon B_{i+2}=\frac{\varepsilon n}{2(2+\varepsilon)^2}$。
+此时
+\[
+T_j=\frac{\varepsilon}{8}\min\{n-D_j,D_j\}\le\frac{\varepsilon}{16}n
+\le\frac{\varepsilon}{2(1+\varepsilon)^2}n
+=\min\{B_{i-1}-B_i,B_{i+1}-B_{i+2}\}.
+\]
+
+当 $t_1+t_2+1\le i\le t_1+2t_2-2$ 时，有 $B_{i-1}-B_i\ge\varepsilon B_i$，
+且 $B_{i+1}-B_{i+2}=\varepsilon B_{i+2}=\frac{\varepsilon}{(1+\varepsilon)^2}B_i$。
+此时 $D_j\le B_{t_1+t_2+2}<0.5n$，且 $D_j\ge B_{t_1+t_2+t_3-2}>\frac{n}{W}$。因此
+\[
+T_j=\frac{\varepsilon}{8}D_j\le\frac{\varepsilon}{8}B_i
+<\frac{\varepsilon}{(1+\varepsilon)^2}B_i
+=\min\{B_{i-1}-B_i,B_{i+1}-B_{i+2}\}.
+\]
+
+当 $i=t_1+2t_2-1$ 时，有 $B_{i-1}-B_i\ge\varepsilon B_i$。
+由于 $\frac{B_{i+1}}{1+\varepsilon}=\frac{B_{t_1+2t_2}}{1+\varepsilon}<\frac{n}{W}$，
+从而 $B_i=(1+\varepsilon)B_{i+1}\le(1+\varepsilon)^2\frac{n}{W}$。
+于是 $B_{i+1}-B_{i+2}\ge\frac{\varepsilon n}{W}\ge\frac{\varepsilon}{(1+\varepsilon)^2}B_i$。
+因此
+\[
+T_j=\frac{\varepsilon}{8}D_j\le\frac{\varepsilon}{8}B_i
+<\frac{\varepsilon}{(1+\varepsilon)^2}B_i
+=\min\{B_{i-1}-B_i,B_{i+1}-B_{i+2}\}.
+\]
+
+当 $t_1+2t_2\le i$ 时，有 $B_{i-1}-B_i\ge\frac{\varepsilon n}{W}$ 且 $B_{i+1}-B_{i+2}\ge\frac{\varepsilon n}{W}$。
+此时 $D_j\le B_i\le B_{t_1t_2+t_3+2}<\frac{n}{W}$。因此
+$T_j=\frac{\varepsilon n}{8W}<\min\{B_{i-1}-B_i,B_{i+1}-B_{i+2}\}$。
+
+综上，序列 $(B_1,\dots,B_t)$ 关于 $(D_1,\dots,D_W)$ 以及误差界 $T=(T_1,\dots,T_W)$，构成了对区间 $[0,n-1]$ 的一个有效离散化。
+\end{proof}
+
+\subsection{算法描述} %
+现在已经可以利用基于二分查找的算法，对序列 $D=(D_1,\dots,D_W)$ 进行简洁近似，从而估计聚类代价 $\cost^{(s)}(G)$。该算法仅需在估计数组
+$\widehat{D}=\{\widehat{D}_1,\dots,\widehat{D}_W,0\}$ 上，使用在 \cref{def:interval_similarity} 中定义的搜索键 $B_1,\dots,B_t$，执行二分查找算法 \cref{alg:binarysearch}。其中 $\widehat{D}_j$ 是对 $D_j$ 的估计量，定义见 \cref{lem:hatDj}。随后我们得到对应的索引 $\hat j_1,\dots,\hat j_t$。对 $i\in\{1,\dots,t-1\}$，令 $\hat J_i=\{\hat j_i,\dots,\hat j_{i+1}-1\}$。注意到 $\hat J_1,\dots, \hat J_{t-1}$ 构成索引集合 $[W]=\{1,\dots, W\}$ 的一个划分。
+对任意 $j\in\hat J_i$，我们定义 $\overline{D}_j=B_i$ 作为对 $D_j$ 的估计，并进一步利用这些 %
+$\overline{D}_j$ 来估计代价 $\cost^{(s)}(G)$。 %
+算法描述如 \cref{alg:appcost_sim} 所示。注意我们分别估计 $c_j^{(s)}$ 与 $D_j$，
+然后通过将 $c_j^{(s)}$ 与 $D_j$ 的估计相乘来估计 $\cost^{(s)}(G)$。此外，出于与距离情形相同的原因，我们不需要访问整个数组
+$\widehat{D}$，而只需访问其中 $\poly(\log W)$ 个值 $\widehat{D}_i$。我们还会存储先前估计得到的
+$\widehat{D}_i$ 的取值以保持一致性。
+%
+\begin{algorithm}[h!]
+    \DontPrintSemicolon
+    \caption{\textsc{AppCostSim}($G, \varepsilon, d, W$)}
+    \label{alg:appcost_sim}
+    \SetKwInOut{Input}{输入}
+    \SetKwInOut{Output}{输出}
+    \Input{图 $G$，近似参数 $\varepsilon$}
+    \Output{$\widehat{\cost^{(s)}}(G)$，用于估计 $\cost^{(s)}(G)$}
+    \BlankLine
+    根据 \cref{def:interval_similarity} 设定 $t$\;
+    使用参数
+    $G,H=G_j,\varepsilon,k=1,d^{(G)}=d\cdot\lceil\frac{4}{\varepsilon}\rceil,\delta=1/8W$，从
+    \cref{cor:numberccappdelta} 获得估计 $\{\hat{c}_1^{(s)},\dots,\hat{c}_W^{(s)}\}$\;
+    \For{$1\leq i\leq t$}{
+        根据 \cref{def:interval_similarity} 设定 $B_i$\;
+        调用 \textsc{BinarySearch$(\widehat{D},1,W,B_i)$} 并得到输出索引 $\hat j_i$，其中
+        $\widehat{D}=(\widehat{D}_1,\dots,\widehat{D}_W,0)$，且每个 $\widehat{D}_j=\min\{\max\{\widehat{D}_j',0\},n-1\}$，
+        而 $\widehat{D}_j'$ 为 \cref{cor:appncc_sim_delta} 中算法在输入 $G, H=G^{(s)}_j, \varepsilon/8, k=W$, $\delta=1/(8W)$ 时的输出 %
+        %
+        \tcp*{为保证一致性，若 $\widehat{D}_j$ 先前已被估计，则复用已存储的取值}\;
+    }
+    对任意 $j\in\hat J_i:=\{\hat j_i,\dots,\hat j_{i+1}-1\}$，令 $\overline{D}_j=\overline{D}_{\hat j_i}=B_i$\;
+    令 $\widehat{\cost^{(s)}}(G)=\frac{1}{2}
+    \sum_{j=1}^{W}(\hat{c}_j^{(s)}+n-1)\cdot\overline{D}_j$\;
+    输出 $\widehat{\cost^{(s)}}(G)$ 以及序列 $(\hat j_1,\dots,\hat j_t)$
+\end{algorithm}
+
+下面我们首先给出对估计量 $\overline{D}_j$ 的如下保证。
+\begin{lemma} \label{lem:bound_of_bar_D}
+假设对\emph{所有} $j\in [W]$，不等式 $\abs{\widehat{D}_j-D_j}\leq T_j$ 成立。则对所有 $j\in [W]$，
+%
+\[
+\abs{\overline{D}_j-D_j} \leq 5\varepsilon\cdot\max\left\{\frac{n}{W},\min\{D_j,n-D_j\}\right\}.
+\]
+\end{lemma}
+
+\begin{proof}
+由 \cref{lem:discretization_similarity} 可知，在 \cref{def:interval_similarity} 中定义的端点序列 $(B_1,\dots,B_t)$，关于序列 $(D_1,\dots,D_W)$ 及其误差界
+$T=(T_1,\dots,T_W)$，构成对区间 $[0,n-1]$ 的一个有效离散化。又由于 $\overline D_j$ 是按区间定义的：若 $j\in \hat J_i$，则取代表值 $\overline D_j=B_i$，故可对该下标直接应用 \cref{lem:bound_of_xj}，得到对任意 $i\in[1,t-1]$ 以及任意 $j\in\hat J_i$，都有
+\[
+B_{i+2}\le D_j\le B_{i-1}.
+\]
+我们分情况讨论：
+\begin{itemize}
+    \item 当 $i=1$ 时，$B_{i+2}\le D_j\le B_1=n$，
+    则 $\abs{\overline{D}_j-D_j}\le B_1-B_{i+2}=2\frac{\varepsilon n}{W}$。
+    \item 当 $i\le t_1-2$ 时，有 $B_{i-1}-B_i=\frac{\varepsilon n}{W}$，
+    且 $B_i-B_{i+2}=2\frac{\varepsilon n}{W}$。
+    因此 $\abs{\overline D_j-D_j}\le\max\{B_{i-1}-B_i,B_i-B_{i+2}\}=2\frac{\varepsilon n}{W}$。
+    \item 当 $i=t_1-1$ 时，由于 $B_{t_1}<n-\frac{n}{W}(1-\varepsilon)$，
+    则
+    \[
+    B_{t_1-1}-B_{t_1+1}=(B_{t_1}+\frac{\varepsilon n}{W})
+    -(n-(1+\varepsilon)\frac{n}{W})<3\frac{\varepsilon n}{W}.
+    \]
+    另外 $B_{i-1}-B_i=\frac{\varepsilon n}{W}$。
+    因此，
+    \[
+    \abs{\overline{D}_j-D_j}\le\max\{B_{i-1}-B_i,B_i-B_{i+2}\}
+    <3\frac{\varepsilon n}{W}\le3\varepsilon\max\{\frac{n}{W}, n-D_j\}.
+    \]
+    \item 当 $i=t_1$ 时，有
+    \[
+    B_i-B_{i+2}=B_{t_1}-B_{t_1+2}<(n-\frac{n}{W}(1-\varepsilon))-(1-(1+\varepsilon)^2)\frac{n}{W}
+    \le4\frac{\varepsilon n}{W}.
+    \]
+    另外 $B_{i-1}-B_i=\frac{\varepsilon n}{W}$。
+    因此
+    \[
+    \abs{\overline{D}_j-D_j}
+    <4\frac{\varepsilon n}{W}\le4\varepsilon\max\{\frac{n}{W}, n-D_j\}.
+    \]
+    \item 当 $i=t_1+1$ 时，分两种情况讨论。
+    若 $D_j>\overline D_j$，则
+    \[
+    D_j-\overline D_j\le B_{i-1}-B_i
+    <\left(n-\frac{n}{W}(1-\varepsilon)\right)-\left(n-(1+\varepsilon)\frac{n}{W}\right)
+    =2\frac{\varepsilon n}{W}.
+    \]
+    若 $D_j\le \overline D_j$，则
+    \[
+    \overline D_j-D_j\le B_i-B_{i+2}
+    =\bigl((1+\varepsilon)^2-1\bigr)(n-B_i)
+    \le 3\varepsilon(n-D_j).
+    \]
+    \item 当 $t_1+2\le i \le t_1+t_2-2$ 时，由于 $D_j\le B_{i-1}$，故 $n-D_j\ge n-B_{i-1}$；
+    且若 $D_j\le \overline D_j=B_i$，则 $n-D_j\ge n-B_i$。于是同样分两种情况讨论。
+    若 $D_j>\overline D_j$，则
+    \[
+    D_j-\overline D_j\le B_{i-1}-B_i=\varepsilon (n-B_{i-1})\le\varepsilon(n-D_j).
+    \]
+    若 $D_j\le \overline D_j$，则
+    \[
+    \overline D_j-D_j\le B_i-B_{i+2}
+    =\bigl((1+\varepsilon)^2-1\bigr)(n-B_i)
+    \le 3\varepsilon(n-D_j).
+    \]
+    \item 当 $i=t_1+t_2-1$ 时，由于 $n-B_{t_1+t_2}>\frac{n}{2(1+\varepsilon)}$，
+    则
+    $n-B_{i}=\frac{n-B_{t_1+t_2}}{1+\varepsilon}>\frac{n}{2(1+\varepsilon)^2}$。
+    因此，
+    \[
+    B_i-B_{i+2}<n-\frac{n}{2(1+\varepsilon)^2}-\frac{n}{2(1+\varepsilon)}\le\frac{5\varepsilon n}{2(1+\varepsilon)^2}.
+    \]
+    又因为$\frac{5\varepsilon n}{2(1+\varepsilon)^2}
+    = \frac{5\varepsilon}{1+\varepsilon}B_{i+2}\le 5\varepsilon D_j$，且$\frac{5\varepsilon n}{2(1+\varepsilon)^2}< 5\varepsilon(n-B_i)$，
+    故若 $D_j>\overline{D}_j$，则
+    \[
+    D_j-\overline{D}_j \le \varepsilon(n-B_{i-1}) \le \varepsilon(n-D_j).
+    \]
+    否则有
+    \[
+    \overline{D}_j-D_j \le B_i-B_{i+2}
+    < \frac{5\varepsilon n}{2(1+\varepsilon)^2}
+    < 5\varepsilon\min\{D_j, n-D_j\}.
+    \]
+    \item 当 $i=t_1+t_2$ 时，
+    $B_i-B_{i+2}<n-\frac{n}{2(1+\varepsilon)}-\frac{n}{2(1+\varepsilon)^2}\le\frac{5\varepsilon n}{(1+\varepsilon)^2}$。
+    又因为 $\frac{5\varepsilon n}{2(1+\varepsilon)^2}
+    = {5\varepsilon}B_{i+2}\le 5\varepsilon D_j$，
+    且 $\frac{5\varepsilon n}{2(1+\varepsilon)^2}< \frac{5\varepsilon}{1+\varepsilon}(n-B_i)<5\varepsilon(n-B_i)$，因此
+    \[
+    \begin{cases}
+        \text{若 } D_j>\overline{D}_j,
+        &D_j-\overline{D}_j \le \varepsilon(n-B_{i-1}) \le \varepsilon(n-D_j)\\
+        \text{否则， } & \overline{D}_j-D_j \le B_i-B_{i+2} < \frac{5\varepsilon n}{2(1+\varepsilon)^2}
+        <5\varepsilon\min\{n-D_j,D_j\}
+    \end{cases}
+    \]
+    \item 当 $i=t_1+t_2+1$ 时，
+    $B_{i-1}-B_i<n-\frac{n}{2(1+\varepsilon)}-\frac{n}{2(1+\varepsilon)}=\frac{\varepsilon n}{1+\varepsilon}$。
+    注意到 $\frac{\varepsilon n}{1+\varepsilon}=2\varepsilon B_i$，且
+    $\frac{\varepsilon n}{1+\varepsilon}<2\varepsilon (n-B_{i-1})$。
+    因此
+    \[
+    \begin{cases}
+        \text{若 } D_j>\overline{D}_j,
+        &D_j-\overline{D}_j \le B_{i-1}-B_i
+        < 2\varepsilon\min\{B_i,n-B_{i-1}\}
+        \le2\varepsilon\min\{D_j, n-D_j\}\\
+        \text{否则， } & \overline{D}_j-D_j \le B_i-B_{i+2} = ((1+\varepsilon)^2-1)B_{i+2}\le 3\varepsilon B_{i+2}
+        \le 3\varepsilon D_j
+    \end{cases}
+    \]
+    \item 当 $t_1+t_2+2\le i \le t_1+2t_2-2$ 时，有 $B_{i-1}-B_i=\varepsilon B_i$，
+    且 $B_i-B_{i+2}=((1+\varepsilon)^2-1)B_{i+2}\le 3\varepsilon B_{i+2}$。
+    由于 $D_j\ge B_{i+1}$，故
+    \[
+    \begin{cases}
+        \text{若 } D_j>\overline D_j=B_i,
+        &D_j-\overline D_j\le B_{i-1}-B_i\le\varepsilon D_j\\
+        \text{否则， } &\overline D_j-D_j\le B_i-B_{i+2}\le 3\varepsilon D_j
+    \end{cases}
+    \]
+    \item 当 $i=t_1+2t_2-1$ 时，由于 $B_{i+1}=B_{t_1+2t_2}<(1+\varepsilon)\frac{n}{W}$，
+    则
+    \[
+    B_i-B_{i+2}=(1+\varepsilon)B_{i+1}-B_{i+2} <(1+\varepsilon)^2\frac{n}{W}-\frac{n}{W}(1-\varepsilon)\le 4\frac{\varepsilon n}{W}.
+    \]
+    因此
+    \[
+    \begin{cases}
+        \text{若 } D_j>\overline{D}_j,
+        &D_j-\overline{D}_j \le B_{i-1}-B_i=\varepsilon B_i\le \varepsilon D_j \\
+        \text{否则， } & \overline{D}_j-D_j \le B_i-B_{i+2} < 4\frac{\varepsilon n}{W}
+    \end{cases}
+    \]
+    \item 当 $i=t_1+2t_2$ 时，有
+    \[
+    \begin{cases}
+        \text{若 } D_j>\overline{D}_j,
+        &D_j-\overline{D}_j \le B_{i-1}-B_i=\varepsilon B_i\le \varepsilon D_j \\
+        \text{否则， } & \overline{D}_j-D_j \le B_i-B_{i+2} < (1+\varepsilon)\frac{n}{W}-\frac{n}{W}(1-2\varepsilon)=3\frac{\varepsilon n}{W}
+    \end{cases}
+    \]
+    \item 当 $i=t_1+2t_2+1$ 时，有
+    \[
+    \begin{cases}
+        \text{若 } D_j>\overline{D}_j,
+        &D_j-\overline{D}_j \le B_{i-1}-B_i<(1+\varepsilon)\frac{n}{W}-\frac{n}{W}(1-\varepsilon)=2\frac{\varepsilon n}{W} \\
+        \text{否则， } & \overline{D}_j-D_j \le B_i-B_{i+2} = 2\frac{\varepsilon n}{W}
+    \end{cases}
+    \]
+    \item 当 $t_1+2t_2+2\le i$ 时，有 $B_{i-1}-B_i=\frac{\varepsilon n}{W}$，
+    且 $B_i-B_{i+2}=2\frac{\varepsilon n}{W}$。
+    因此 $\abs{\overline D_j-D_j}\le\max\{B_{i-1}-B_i,B_i-B_{i+2}\}=2\frac{\varepsilon n}{W}$。
+    \item 当 $i=t$ 时，$\abs{\overline{D}_j-D_j}\le B_{t-1}-B_{t}=B_{t_1+2t_2+t_3}-B_t<2\frac{\varepsilon n}{W}$。
+\end{itemize}
+因此，对\emph{所有} $j\in[W]$，都有
+\[
+\abs{\overline D_j-D_j}\le 5\varepsilon\max\left\{\frac{n}{W},\min\{D_j,n-D_j\}\right\}.
+\]
+\end{proof}
+
+\subsection{算法复杂度与近似比证明}
+下面我们给出 \cref{alg:appcost_sim} 的近似比分析，如 \cref{thm:cost_similarity} 所述。
+\similarity*
+\begin{proof}[\cref{thm:cost_similarity} 的证明]
+令 $\delta=\frac{1}{8W}$ 且 $k=1$，我们由 \cref{cor:numberccappdelta} 得到估计
+$\{\hat{c}_1^{(s)},\dots,\hat{c}_W^{(s)}\}$，其中每个估计量
+$\hat{c}_j^{(s)}$ 以至少 $1-\frac{1}{8W}$ 的概率满足
+$\abs{\hat{c}_j^{(s)}-c_j^{(s)}}\leq\varepsilon n$。
+由并集界可知，以至少 $\frac{7}{8}$ 的概率，所有这些估计同时具有加性误差 $\varepsilon n$。
+此外，由 \cref{lem:hatDj} 与 \cref{lem:bound_of_bar_D}，以至少
+$\frac{7}{8}$ 的概率，对\emph{所有} $j\in[W]$，都有
+$\abs{\overline{D}_j-D_j}\leq 5\varepsilon\cdot\max\left\{\frac{n}{W},\min\{D_j,n-D_j\}\right\}$。
+因此，对\emph{所有} $j\in[W]$，$\overline{D}_j$ 与 $\hat{c}_j^{(s)}$ 同时满足上述误差保证的概率至少为
+$1-\frac{1}{8}-\frac{1}{8}=\frac{3}{4}$。
+在下文中，我们都在该事件发生的条件下进行讨论。
+
+记 $A_j=c_j^{(s)}+n-1$，以及 $\hat{A}_j=\hat{c}_j^{(s)}+n-1$。
+由于 $1\leq c_j\leq n$，可得 $n\leq A_j\leq 2n$。同时
+$\abs{\hat{A}_j-A_j}
+=\abs{\hat{c}_j^{(s)}-c_j^{(s)}}\leq\varepsilon n\leq\varepsilon A_j$。
+
+情况 (I)：$0.5n<D_j\leq n$。此时 $n<2D_j$，因此
+\[
+\abs{\overline{D}_j-D_j}\leq 5\varepsilon\cdot\max\left\{\frac{n}{{W}},n-D_j\right\}
+\leq 5\varepsilon\left(\frac{2}{{W}}+2-1\right)D_j\leq 15\varepsilon D_j.
+\]
+并且
+\[
+(1-\varepsilon)(1-15\varepsilon)A_j\cdot D_j
+\leq\hat{A}_j\cdot\overline{D}_j\leq(1+\varepsilon)(1+15\varepsilon)A_j\cdot D_j.
+\]
+即
+\[
+\abs{\hat{A}_j\cdot\overline{D}_j-A_j\cdot D_j}\leq
+(16\varepsilon+15\varepsilon^2)A_j\cdot D_j \leq 31\varepsilon A_j\cdot D_j.
+\]
+
+情况 (II)：$0\leq D\leq0.5 n$。此时
+\[
+\abs{\overline{D}_j-D_j}
+\leq 5\varepsilon\cdot\max\left\{\frac{n}{{W}},D_j\right\}
+\leq 5\varepsilon\left(\frac{n}{W}+D_j\right).
+\]
+因此，
+\[
+\hat{A}_j\cdot\overline{D}_j\leq(1+\varepsilon)A_j\left(D_j+5\varepsilon D_j+5\varepsilon\frac{n}{W}\right)
+\leq (1+\varepsilon)(1+5\varepsilon)A_j\cdot D_j+5\varepsilon(1+\varepsilon)\frac{2n^2}{W},
+\]
+最后一个不等式使用了 $A_i\leq 2n$。并且
+\[
+\hat{A}_j\cdot\overline{D}_j\geq(1-\varepsilon)A_j\left(D_j-5\varepsilon D_j-5\varepsilon\frac{n}{W}\right)
+\geq
+(1-\varepsilon)(1-5\varepsilon)A_j\cdot D_j-5\varepsilon(1-\varepsilon)\frac{2n^2}{W}.
+\]
+因此，
+\[
+\abs{\hat{A}_j\cdot\overline{D}_j-A_j\cdot D_j}
+\leq (6\varepsilon+5\varepsilon^2) A_j\cdot D_j+10\varepsilon(1+\varepsilon)\frac{n^2}{W}
+\leq 11\varepsilon A_j\cdot D_j+20\varepsilon\frac{n^2}{W}.
+\]
+
+综合两种情况可知，对任意 $j\leq W$，都有
+\[
+\abs{\hat{A}_j\cdot\overline{D}_j-A_j\cdot D_j}\leq 31\varepsilon A_j\cdot D_j+
+20\varepsilon\frac{n^2}{W}.
+\]
+由 \Cref{fact:lbcostsim-n2}，$\cost^{(s)}(G)\geq\frac{n(n-1)}{2}$，且当 $n\geq 2$ 时，
+$\cost^{(s)}(G)\geq\frac{1}{4}n^2$。
+此外，
+\[
+\cost^{(s)}(G)=\frac12\sum_{j=1}^W (c_j^{(s)}+n-1)(n-c_j^{(s)})
+=\frac{1}{2}\sum_{j=1}^W A_j\cdot D_j.
+\]
+因此，$\widehat{\cost^{(s)}}(G)$ 的误差可界定为
+\[
+\abs{\widehat{\cost^{(s)}}(G)-\cost^{(s)}(G)}
+\leq\frac{1}{2}\sum_{j=1}^W\abs{\hat{A}_j\cdot\overline{D}_j-A_j\cdot D_j}
+\leq \frac{31\varepsilon}{2}\sum_{j=1}^W A_j\cdot D_j+20\varepsilon n^2
+\leq 120\varepsilon\cost^{(s)}(G).
+\]
+将 $\varepsilon$ 替换为 $\varepsilon/120$ 即可得到 $(1+\varepsilon)$ 的近似因子。
+
+\paragraph{运行时间分析}
+根据 \cref{cor:numberccappdelta}，每个 $\hat{c}^{(s)}_j$ 可在
+$O(\frac{d}{\varepsilon^2}\log(\frac{d}{\varepsilon})\cdot\log(\frac{1}{\delta}))=O(\frac{d}{\varepsilon^2}\log(\frac{d}{\varepsilon})\cdot\log W)$ 时间内得到，
+因此估计序列 $\{\hat{c}^{(s)}_1,\dots,\hat{c}^{(s)}_W\}$ 的总耗时为
+$O(\frac{Wd}{\varepsilon^2}\log(\frac{d}{\varepsilon})\cdot\log W)$。
+此外，\cref{alg:appcost_sim} 对
+$t=O(\log(W/\varepsilon)/\varepsilon)$ 个搜索键调用 \textsc{BinarySearch}，每次调用会访问 $O(\log W)$ 个估计值 $\widehat{D}_j$。
+因此，该算法至多访问 $\widehat{D}$ 中
+$O(\log^2(\frac{W}{\varepsilon})/\varepsilon)$ 个估计值 $\widehat{D}_j$。
+根据 \cref{cor:appncc_sim_delta}，每个 $\widehat{D}_j$ 的估计可在
+$O(\frac{W}{\varepsilon^2}d\log(\frac{W}{\varepsilon}d)\cdot\log(1/\delta))=O(\frac{Wd}{\varepsilon^2}\log^2(\frac{Wd}{\varepsilon}))$ 时间内得到。
+因此，\cref{alg:appcost_sim} 的运行时间为：
+$O\!\left(\frac{Wd}{\varepsilon^2}\log\!\left(\frac{d}{\varepsilon}\right)\cdot\log W\right)
++O\!\left(\frac{\log^2(\frac{W}{\varepsilon})}{\varepsilon}\right)\cdot O\!\left(\frac{Wd}{\varepsilon^2}\log^2\!\left(\frac{Wd}{\varepsilon}\right)\right)
+=O\!\left(\frac{Wd}{\varepsilon^3}\log^4\!\left(\frac{Wd}{\varepsilon}\right)\right)
+=\Tilde{O}\!\left(\frac{Wd}{\varepsilon^3}\right)$.
+\end{proof}
+
+
+\section{$k$-聚类代价的近似算法} \label{subsec:cost_k_sim}
+回忆 $\cost^{(s)}(G)=\sum_{i=1}^{n}\cost_k^{(s)}$，其中
+$\cost_k^{(s)}=\sum_{i=1}^{n-k}w_i^{(s)}$，且 $w_i^{(s)}$ 为 $\mathrm{MaxST}$ 中第 $i$ 大的边权。下面我们给出一个亚线性时间算法来近似 SLC 轮廓向量
+$(\cost_1^{(s)},\dots,\cost_n^{(s)})$，并证明如下定理。
+\similarityprofile*
+我们将首先给出用于计算 $\cost_k^{(s)}$ 的公式，该公式与距离情形下 $\cost_k$ 的公式略有不同。随后我们给出估计轮廓向量的算法及其对应分析。
+
+\subsection{目标函数重构}
+回忆 $w_i^{(s)}$ 表示 $\mathrm{MaxST}$ 中第 $i$ 大的边权。%
+我们可以如下推导 $\cost_k^{(s)}$：
+\begin{align}
+    \cost_k^{(s)}&=\sum_{i=1}^{n-k}w_i^{(s)} \nonumber\\
+    &=n_W\cdot W+n_{W-1}\cdot(W-1)+\dots
+    +(n-k-n_W-\dots-n_{w_{n-k}^{(s)}+1})\cdot w_{n-k}^{(s)}\nonumber\\
+    &=(c_{W+1}^{(s)}-c_W^{(s)})\cdot W+(c_W^{(s)}-c_{W-1}^{(s)})\cdot(W-1)+
+    \cdots+ (n-k-c_{W+1}^{(s)}+c_{w_{n-k}^{(s)}+1}^{(s)})\cdot w_{n-k}^{(s)}
+    \tag{因为 $n_j=c_{j+1}^{(s)}-c_j^{(s)}$} \nonumber\\
+    &=(n-c_W^{(s)})\cdot W+(c_W^{(s)}-c_{W-1}^{(s)})\cdot(W-1)+
+    \cdots+ (c_{w_{n-k}^{(s)}+1}^{(s)}-k)\cdot w_{n-k}^{(s)}
+    \tag{因为 $c_{W+1}^{(s)}=n$} \nonumber\\
+    &=n\cdot W-c_W^{(s)}-c_{W-1}^{(s)}+\cdots-c_{w_{n-k}^{(s)}+1}^{(s)}
+    -k\cdot w_{n-k}^{(s)} \nonumber\\
+    &=\sum_{j=w_{n-k}^{(s)}+1}^{W}(n-c_j^{(s)})+(n-k)\cdot w_{n-k}^{(s)} \label{eqn:cost_k_sim}
+\end{align}
+
+我们可以得到如下引理，它与 \cref{lem:costk} 类似。
+该引理的主要思想是：对给定权值 $j$，
+我们近似 $\mathrm{MaxST}$ 中第一条权值为 $j$ 的边的秩（rank），
+然后把 $k$ 取为该秩，并计算 $\cost_k^{(s)}$。
+\begin{lemma}\label{lem:costk_sim}
+给定任意整数 $j\in\{1,...,W\}$，
+并令 $k=c_{j}^{(s)}$，其中 $c_{j}^{(s)}$
+为 $G_j^{(s)}$ 中的连通分量数。
+则有
+\[
+\cost_k^{(s)}=\sum_{i=j+1}^{W}(n-c^{(s)}_i)+(n-c^{(s)}_j)\cdot j.
+\]
+\end{lemma}
+\begin{proof}
+    令 $n_j$ 表示 $\mathrm{MaxST}$ 中权值为 $j$ 的边的条数，则对所有 $1\leq j\leq W$，
+    有 $n_j=c_{j+1}^{(s)}-c_j^{(s)}$，且 $c_{W+1}=n$。%
+    因此，$\mathrm{MaxST}$ 中权值至少为 $j$ 的边的条数为：
+    \[
+    n_W+n_{W-1}+\dots+n_j=(n-c_W^{(s)})+(c_W^{(s)}-c_{W-1}^{(s)})
+    +\dots+(c_{j+1}^{(s)}-c_{j}^{(s)})=n-c_{j}^{(s)}.
+    \]
+    由于 $k=c^{(s)}_j$，$\mathrm{MaxST}$ 中第 $n-k=n-c^{(s)}_j$ 条边（按从大到小排序）的权值为 $w^{(s)}_{n-k}=j$。因此由 \cref{eqn:cost_k_sim} 可得
+    \[
+    \cost_k^{(s)}=\cost_{c_{j}}^{(s)}(G)=
+    \sum_{i=j+1}^{W}(n-c^{(s)}_i)+(n-c^{(s)}_j)\cdot j.
+    \]
+\end{proof}
+
+\subsection{算法描述}
+与距离情形类似，我们首先将每个 $c_j$（$1 \leq j \leq W$）舍入到其最近的区间中，例如 $(B_{i+1}, B_i]$。这样我们就能估计与所有区间端点对应的 $k$ 的 $\cost_k$。详细算法见 \cref{alg:appprofile_similarity}。
+\begin{algorithm}[h!]
+    \DontPrintSemicolon
+    \caption{\textsc{AppProfileSim}($G, \varepsilon,d,W$)}
+    \label{alg:appprofile_similarity}
+    从 \textsc{AppCostSim($G,\varepsilon,d,W$)} 得到序列
+    $\{\hat j_1,\dots,\hat j_t\}$\;
+    根据 \cref{def:interval_similarity} 设定 $t$\;
+    {令 $\overline{\cost}_{n-B_t}=0$}\;
+    \For{$i=\{1,\dots,{t-1}\}$}{
+        根据 \cref{def:interval_similarity} 设定 $B_i$\;
+        $\overline{\cost^{(s)}}_{n-B_i}=B_i\cdot (\hat j_i-1)+
+        \sum_{k=i}^{t-1}(\hat j_{k+1}-\hat j_{k})\cdot B_{k}$\;
+    }
+    输出估计向量
+    $(\overline{\cost^{(s)}}_{n-B_1},\dots,\overline{\cost^{(s)}}_{n-B_t})$%
+\end{algorithm}
+
+注意到 $B_i$ 作为 $D_{\hat j_i} = n - c_{\hat j_i}$ 的一个近似。在 \cref{lem:costk_sim} 中，若用 $n - \overline{D}_{\hat j_i} = n - B_i$ 替换 $k$，并用 $\hat{j}_i$ 替换 $j$，可得到如下表达式：
+\[
+\overline{\cost^{(s)}}_{n - B_i}
+= \sum_{j=\hat{j}_i+1}^W \overline D_j + \overline D_{\hat j_i} \cdot \hat j_i
+= B_i \cdot (\hat j_i-1) + \sum_{k=i}^{t-1} (\hat j_{k+1} - \hat j_k) \cdot B_{k}.
+\]
+在最后一个等式中出现 $\hat j_i-1$，是因为 $\overline D_{\hat j_i}$ 被归入 $\hat J_i$，
+因此在求和 $\sum_{j=\hat j_i+1}^W \overline{D}_j$ 中应当排除它。
+
+一旦有了这种简洁表示（succinct representation），我们就可以构造一个 oracle：给定任意 $k\in[1,n]$，
+若满足 $n-B_{i}\le k< n-B_{i+1}$，则令 $\widehat{\cost^{(s)}}_k=\overline{\cost^{(s)}}_{B_{i}}$。
+\begin{algorithm}[h!]
+    \DontPrintSemicolon
+    \caption{\textsc{ProfileOracleSim}($k,\{B_1,\dots,B_t\}, (\overline{\cost^{(s)}}_{n-B_1},\dots,\overline{\cost^{(s)}}_{n-B_t})$)}
+    \label{alg:appprofile_profile_similarity}
+    {定义 $B_{t+1}=-\infty$}\;
+    对 $(B_1,\dots,B_t)$ 做二分查找，找到满足 $n-B_{i}\le k<n-B_{i+1}$ 的索引 $i$\;
+    输出 $\widehat{\cost^{(s)}}_k:=\overline{\cost^{(s)}}_{n-B_{i}}$\;
+\end{algorithm}
+
+我们称向量 $(\overline{\cost^{(s)}}_{n-B_1},\dots,\overline{\cost^{(s)}}_{n-B_t})$ 为向量 $(\widehat{\cost^{(s)}}_1,\dots,\widehat{\cost^{(s)}}_{n})$ 的一个\emph{简洁表示}（succinct representation）；并称 \cref{alg:appprofile_profile_similarity} 为\emph{轮廓 oracle}（profile oracle），因为它可以接收任意索引 $k$ 并返回 $\widehat{\cost^{(s)}}_k$。
+
+\subsection{算法复杂度与近似比证明}
+相似度情形下的分析思路与距离情形相似，但技术上更为细致。直观地说，困难来自最大生成树中的大权边往往只在极少数阈值层上起作用，而这些边又会显著影响前若干层聚类的代价。因此，对高阈值区域的微小估计误差都可能被放大到轮廓向量前端的若干条目中。为控制这种现象，本文在区间构造时对小规模的 $D_j$ 给予了更精细的离散化，并在误差分析中同时追踪单点误差与全局误差累积。
+
+下面分析 \cref{alg:appprofile_similarity} 与 \cref{alg:appprofile_profile_similarity}。本文将证明，向量 $(\widehat{\cost^{(s)}}_1,\dots,\widehat{\cost^{(s)}}_{n})$ 能够较好地近似轮廓向量 $(\cost^{(s)}_1,\dots,\cost^{(s)}_n)$。具体而言，先给出单个 $\widehat{\cost^{(s)}}_k$ 的误差上界，再对全部条目的误差和进行界定，最后完成 \cref{thm:profile_sim} 的证明。
+
+\begin{fact}\label{fact:B_i-1_i+1_sim}
+    对任意 $2\le i\le t_1+2t_2-1$，有 $B_{i-1}-B_{i+1}\le 4\varepsilon B_{i+1}$。
+\end{fact}
+\begin{proof}
+    我们基于 \cref{def:interval_similarity} 与 \cref{fact:interval_similarity} 进行如下证明。
+    \begin{itemize}
+        \item 当 $2\le i\le t_1-1$ 时，
+        \[
+        B_{i-1}-B_{i+1}=(n-(i-1)\frac{\varepsilon n}{W})-(n-(i+1)\frac{\varepsilon n}{W})=2\varepsilon\frac{n}{W}.
+        \]
+        由于 $B_{i+1}\ge B_{t_1}\ge n-\frac{n}{W}$，且当 $W\ge 2$ 时 $n-\frac{n}{W}\ge \frac{n}{W}$，因此
+        $B_{i-1}-B_{i+1}\le 2\varepsilon(n-\frac{n}{W})\le 2\varepsilon B_{i+1}$。
+        \item 当 $i=t_1$ 时，
+        \[
+        B_{i-1}-B_{i+1}=B_{t_1-1}-B_{t_1+1}=B_{t_1}+\frac{\varepsilon n}{W}-B_{t_1+1}.
+        \]
+        由 \cref{fact:interval_similarity}，$B_{t_1}<n-\frac{n}{W}(1-\varepsilon)$。于是
+        \[
+        B_{i-1}-B_{i+1}
+        =B_{t_1}+\frac{\varepsilon n}{W}-B_{t_1+1}
+        <(n-\frac{n}{W}(1-\varepsilon))+\frac{\varepsilon n}{W}-(n-(1+\varepsilon)\frac{n}{W})
+        =3\frac{\varepsilon n}{W}.
+        \]
+        又因为 $B_{t_1+1}\ge B_{t_1+2t_2}\ge \frac{n}{W}$，故
+        $B_{t_1-1}-B_{t_1+1}\le 3\varepsilon B_{t_1+1}$。
+        \item 当 $i=t_1+1$ 时，
+        \[
+        B_{i-1}-B_{i+1}=B_{t_1}-B_{t_1+2}
+        <(n-\frac{n}{W}(1-\varepsilon))-(n-(1+\varepsilon)^2\frac{n}{W})
+        =(3\varepsilon+\varepsilon^2)\frac{n}{W}<4\varepsilon\frac{n}{W},
+        \]
+        其中使用了 $B_{t_1}<n-\frac{n}{W}(1-\varepsilon)$ 与 $\varepsilon<1$。
+        又由于 $B_{t_1+2}\ge B_{t_1+2t_2}\ge \frac{n}{W}$，故
+        $B_{t_1}-B_{t_1+2}\le 4\varepsilon B_{t_1+2}$。
+        \item 当 $t_1+2\le i\le t_1+t_2-1$ 时，
+        \[
+        B_{i-1}-B_{i+1}
+        =(n-(1+\varepsilon)^{i-1-t_1}\frac{n}{W})-(n-(1+\varepsilon)^{i+1-t_1}\frac{n}{W})
+        =((1+\varepsilon)^2-1)\cdot(1+\varepsilon)^{i-1-t_1}\frac{n}{W}.
+        \]
+        由于 $\varepsilon<1$ 且 $B_{i-1}>B_{i+1}$，有
+        $B_{i-1}-B_{i+1}\le (2\varepsilon+\varepsilon^2)(n-B_{i-1})<3\varepsilon(n-B_{i+1})$。
+        又因 $B_{i+1}\ge B_{t_1+t_2}\ge\frac{n}{2}$，所以
+        $B_{i-1}-B_{i+1}\le 3\varepsilon B_{i+1}$。
+        \item 当 $i=t_1+t_2$ 时，
+        $B_{i-1}-B_{i+1}=B_{t_1+t_2-1}-B_{t_1+t_2+1}$。
+        由 \cref{def:interval_similarity}，有 $n-B_{t_1+t_2-1}=(1+\varepsilon)(n-B_{t_1+t_2})$。
+        另外由 \cref{fact:interval_similarity}，$n-B_{t_1+t_2}>\frac{n}{2(1+\varepsilon)}$。
+        因此 $B_{t_1+t_2-1}<n-(1+\varepsilon)\frac{n}{2(1+\varepsilon)}=\frac{n}{2}$。
+        于是
+        $B_{t_1+t_2-1}-B_{t_1+t_2+1}<\frac{n}{2}-\frac{n}{2(1+\varepsilon)}
+        =\varepsilon\frac{n}{2(1+\varepsilon)}=\varepsilon B_{t_1+t_2+1}$。
+        因而 $B_{i-1}-B_{i+1}<\varepsilon B_{i+1}$。
+        \item 当 $i=t_1+t_2+1$ 时，由于 $n-B_{t_1+t_2}>\frac{n}{2(1+\varepsilon)}$ 且 $\varepsilon<1$，有
+        \[
+        B_{i-1}-B_{i+1}
+        =B_{t_1+t_2}-B_{t_1+t_2+2}
+        <(n-\frac{n}{2(1+\varepsilon)})-\frac{n}{2(1+\varepsilon)^2},
+        \]
+        因此$B_{i-1}-B_{i+1}<\frac{n(3\varepsilon+\varepsilon^2)}{2(1+\varepsilon)^2}
+        <4\varepsilon B_{t_1+t_2+2}=4\varepsilon B_{i+1}$。
+        \item 当 $t_1+t_2+2\le i\le t_1+2t_2-1$ 时，
+        \[
+        B_{i-1}-B_{i+1}
+        =\frac{n}{2(1+\varepsilon)^{i-1-(t_1+t_2)}}-\frac{n}{2(1+\varepsilon)^{i+1-(t_1+t_2)}}
+        =((1+\varepsilon)^2-1)B_{i+1},
+        \]
+        因此$B_{i-1}-B_{i+1}=(2\varepsilon+\varepsilon^2)B_{i+1}\le 3\varepsilon B_{i+1}$。
+    \end{itemize}
+    综上，对任意 $2\le i\le t_1+2t_2-1$，均有 $B_{i-1}-B_{i+1}\le 4\varepsilon B_{i+1}$。
+\end{proof}
+
+下面的引理给出了每个单独的 $\widehat{\cost^{(s)}}_k$ 的误差上界。 %
+\begin{lemma}\label{lem:single_costk_error_sim}
+    假设 $W\le n$ 且 $\varepsilon<1$。则以至少 $3/4$ 的概率，对任意整数 $1\le k \le n-1$，\cref{alg:appprofile_profile_similarity} 返回相似度情形下 $k$-聚类代价（即 ${\cost^{(s)}}_k$）的估计 $\widehat{\cost^{(s)}}_k$，使得 %
+    \[
+    |\widehat{\cost^{(s)}}_k-{\cost^{(s)}}_k|\le 30\varepsilon\cdot\max\{\cost^{(s)}_k,n\}.
+    \]
+    给定简洁表示 $(\overline{\cost^{(s)}}_{B_1},\dots,\overline{\cost^{(s)}}_{B_t})$ 后，该算法运行时间为 $O(\log (\frac{\log W}{\varepsilon}))$。
+\end{lemma}
+
+\begin{proof}
+由 \cref{lem:bound_of_bar_D} 可知，以至少 $\frac{7}{8}$ 的概率，对所有 $j\in[W]$ 都有
+\[
+\abs{\overline D_j-D_j}\leq5\varepsilon\cdot\max\left\{\frac{n}{k},\min\{D_j,n-D_j\}\right\}.
+\]
+在余下证明中我们假设该事件发生。为简化记号，下文用 $j_i$ 表示 $\hat{j}_i$。
+由 $\overline{\cost^{(s)}}_{n-B_{i}}$ 与 $\cost^{(s)}_{c_{j_{i}}}(G)$ 的定义，它们之间的差为
+\begin{align*}
+    |\overline{\cost^{(s)}}_{n-B_{i}}-\cost^{(s)}_{c_{j_{i}}}|
+    &=\abs{(\sum_{j=j_i+1}^W \overline{D}_j+\overline{D}_{j_i}\cdot j_i)-(\sum_{j=j_i+1}^W D_j+D_{j_i}\cdot j_i)}\\
+    &\leq\sum_{j=j_i+1}^{W}|\overline D_j-D_j|+|\overline{D}_{j_i}-D_{j_{i}}|\cdot j_{i}\\
+    &\leq 5\varepsilon\sum_{j=j_i+1}^{W}D_j+5\varepsilon\cdot D_{j_{i}}\cdot j_{i}\\
+    &=5\varepsilon\cdot\cost^{(s)}_{c_{j_i}}.
+\end{align*}
+
+当 $n-B_{i}\le k< n-B_{i+1}$（其中 $1\le i \le t-1$）时，我们用 $\overline{\cost^{(s)}}_{n-B_{i}}$ 来估计 $\cost_k$，因此
+\begin{align*}
+    |\widehat{\cost^{(s)}}_k-{\cost^{(s)}}_k|
+    &\leq
+    |\overline{\cost^{(s)}}_{n-B_{i}}-\cost^{(s)}_{c_{j_{i}}}|
+    +|\cost^{(s)}_{c_{j_{i}}}-\cost^{(s)}_k|\\
+    &\leq 5\varepsilon\cdot\cost^{(s)}_{c_{j_i}} + |\cost^{(s)}_{c_{j_{i}}}-\cost^{(s)}_k|\\
+    &\le 5\varepsilon(\cost^{(s)}_k+|\cost^{(s)}_{c_{j_{i}}}-\cost^{(s)}_k|)+|\cost^{(s)}_{c_{j_{i}}}-\cost^{(s)}_k|\\
+    &\le 5\varepsilon\cdot\cost^{(s)}_k + 6|\cost^{(s)}_{c_{j_{i}}}-\cost^{(s)}_k| \quad (\text{因为 }\varepsilon<1).
+\end{align*}
+因此，只需对 $|\cost^{(s)}_{c_{j_{i}}}-\cost^{(s)}_k|$ 进行上界估计。
+
+情况 (I)：$c^{(s)}_{j_i}\le k$。此时 $\cost^{(s)}_k\le \cost^{(s)}_{c_{j_{i}}}$ 且 $j_i\le w_{n-k}$。由于 $\cost^{(s)}_k=\sum_{j=1}^{n-k}w_j^{(s)}$，
+\[
+|\cost^{(s)}_{c_{j_{i}}}-\cost^{(s)}_k|
+=\cost^{(s)}_{c_{j_{i}}}-\cost^{(s)}_k
+=\sum_{j=n-k+1}^{n-c^{(s)}_{j_i}}w_j^{(s)}
+\le(k-c^{(s)}_{j_i})\cdot w^{(s)}_{n-k}.
+\]
+注意到 $j_i\in \hat J_i$，因此当 $i\le t-2$ 时，可将 \cref{lem:bound_of_xj} 直接应用于下标 $j_i$，从而得到
+\[
+B_{i+2}\le D_{j_i}=n-c^{(s)}_{j_i}\le B_{i-1}.
+\]
+于是
+\[
+n-B_{i-1}\le c^{(s)}_{j_i}\le n-B_{i+2},
+\]
+从而 $k-c^{(s)}_{j_i}\le B_{i-1}-B_{i+1}$。
+当 $2\le i\le t_1+2t_2-1$ 时，由 \cref{fact:B_i-1_i+1_sim} 有
+$B_{i-1}-B_{i+1}\le 4\varepsilon B_{i+1}\le 4\varepsilon(n-k)$；
+当 $t_1+2t_2\le i\le t-1$ 时，由 \cref{def:interval_similarity} 有
+$B_{i-1}-B_{i+1}=2\varepsilon\frac{n}{W}>2\varepsilon(n-k)$。
+因此，
+$|\cost^{(s)}_{c_{j_{i}}}-\cost^{(s)}_k|\le 4\varepsilon\cdot \max\{n-k,\frac{n}{W}\}\cdot w^{(s)}_{n-k}$。
+又因为
+$\cost^{(s)}_k=\sum_{j=w^{(s)}_{n-k}+1}^W(n-c_j^{(s)})+(n-k)\cdot w^{(s)}_{n-k}\ge (n-k)\cdot w^{(s)}_{n-k}$，
+且 $w^{(s)}_{n-k}\le n$，所以
+\[
+|\widehat{\cost^{(s)}}_k-{\cost^{(s)}}_k|
+\leq 5\varepsilon\cdot\cost^{(s)}_k
++6\cdot4\varepsilon\cdot \max\{n-k,\frac{n}{W}\}\cdot w^{(s)}_{n-k}
+\le 30\varepsilon\cdot\max\{\cost^{(s)}_k,n\}.
+\]
+
+情况 (II)：$k\le c^{(s)}_{j_i}$。此时 $\cost^{(s)}_{c_{j_{i}}}\le \cost^{(s)}_k$ 且 $w_{n-k}\le j_i$。于是
+\[
+|\cost^{(s)}_{c_{j_{i}}}-\cost^{(s)}_k|
+=\cost^{(s)}_k-\cost^{(s)}_{c_{j_{i}}}
+=\sum_{j=n-c^{(s)}_{j_i}+1}^{n-k}w_j^{(s)}
+\le(c^{(s)}_{j_i}-k)\cdot j_i
+\le (B_i-B_{i+2})\cdot j_i.
+\]
+当 $1\le i\le t_1+2t_2-2$ 时，由 \cref{fact:B_i-1_i+1_sim} 有
+$B_i-B_{i+2}\le 4\varepsilon B_{i+2}<4\varepsilon B_{i-1}\le 4\varepsilon (n-c^{(s)}_{j_i})$；
+当 $t_1+2t_2\le i\le t-2$ 时，由 \cref{def:interval_similarity} 有
+$B_i-B_{i+2}=2\varepsilon\frac{n}{W}>2\varepsilon(n-c^{(s)}_{j_i})$。
+由 \cref{lem:costk_sim} 知 $\cost^{(s)}_{c_{j_{i}}}\ge (n-c^{(s)}_{j_i})$，因此
+\[
+|\widehat{\cost^{(s)}}_k-{\cost^{(s)}}_k|
+\leq 5\varepsilon\cdot\cost^{(s)}_k
++6\cdot 4\varepsilon\cdot\max\{n-c^{(s)}_{j_i},\frac{n}{W}\}\cdot j_i
+\le 30\varepsilon\cdot\max\{\cost^{(s)}_k,n\}.
+\]
+综上，得到
+$|\cost^{(s)}_k-\widehat{\cost^{(s)}}_k|\leq 30\varepsilon\cdot\max\{\cost^{(s)}_k,n\}$。
+
+\paragraph{运行时间分析}
+给定简洁表示后，\cref{alg:appprofile_profile_similarity} 对任意 $k$ 可在 $O(\log t)=O(\log(\frac{\log W}{\varepsilon}))$ 时间内实现，因为只需二分查找找到满足 $n-B_i\leq k<n-B_{i+1}$ 的索引 $i$。
+\end{proof}
+
+在得到 \cref{lem:single_costk_error_sim} 之后，我们即可对 $\sum_{k=1}^{n}|\widehat{\cost^{(s)}}_k-{\cost^{(s)}}_k|$ 进行上界估计。 %
+\begin{proof}[\cref{thm:profile_sim} 的证明]
+由 \cref{lem:single_costk_error_sim} 中对单个 $\widehat{\cost^{(s)}}_k$ 的误差上界可知
+根据 \cref{fact:lbcostsim-n2}，有 $n^2\le 4\cost^{(s)}(G)$。因此
+\[
+\sum_{k=1}^{n}|\widehat{\cost^{(s)}}_k-{\cost^{(s)}}_k|
+\leq \sum_{k=1}^{n} 30\varepsilon\cdot\max\{\cost^{(s)}_k,n\}
+\le 30\varepsilon\cdot\max\left\{\sum_{k=1}^{n}\cost^{(s)}_k,n^2\right\}
+\le 120\varepsilon\cdot \cost^{(s)}(G).
+\]
+将 $\varepsilon$ 替换为 $\varepsilon/120$，即可得到 $(\widehat{\cost^{(s)}}_1,\dots,\widehat{\cost^{(s)}}_n)$ 的一个简洁表示，使得每个 $\widehat{\cost^{(s)}}_k$ 在\emph{平均意义下}是 $(1+\varepsilon)$-估计量。
+
+\paragraph{运行时间分析}
+注意我们首先调用 \cref{alg:appcost_sim} 得到序列 $\{j_0,j_1,\dots,j_t\}$，
+这一步耗时 $O(\frac{Wd}{\varepsilon^3}\log^4(\frac{Wd}{\varepsilon}))$。
+在给定该序列后，为估计每个 $\overline{\cost^{(s)}}_{n-B_i}$，
+我们需要对所有 $i\in[1,t]$ 计算
+$\sum_{k=i}^{t-1}(j_{k+1}-j_k)\cdot B_k$，每次计算耗时 $O(t)$。
+因此得到估计向量 $(\overline{\cost^{(s)}}_{n-B_1},\dots,\overline{\cost^{(s)}}_{n-B_t})$
+可在 $O(t^2)=O(\log^2W/\varepsilon^2)$ 时间内完成。
+从而 \cref{alg:appprofile_similarity} 的总运行时间为
+$O(\frac{Wd}{\varepsilon^3}\log^4(\frac{Wd}{\varepsilon}))=\Tilde{O}(\frac{{W}}{\varepsilon^3}d)$。
+\end{proof}
+
+\section{相似度情形的下界}
+
+下面我们考虑相似度情形的下界，并证明如下定理。
+\similaritylowerbound*
+\begin{proof}
+我们以与 \cref{thm:cost_distance_lowerbound} 的证明相同的方式构造两类图 $\mathcal{P}_0$ 与 $\mathcal{P}_1$，唯一的关键区别是这里取 $q=\frac{1}{W-1}$。
+现令 $G\in \mathcal{P}_0\cup \mathcal{P}_1$，并令 $T_W$ 为 $G$ 中权重为 $W$ 的边数。注意相似度图 $G$ 的 SLC 代价为
+\begin{align*}
+\cost^{(s)}(G)&=(n-1)W+(n-2)W+\cdots+(n-T_W)W+(n-T_W-1)\cdot 1+\cdots+1\cdot 1\\
+&=\frac{(n-T_W)(n-T_W-1)}{2} + W\cdot \frac{(2n-T_W-1)T_W}{2}\\
+&=\frac{n(n-1)+(2n-1-T_W)T_W(W-1)}{2}\\
+&=\frac{n(n-1)}{2}-\frac{W-1}{2}T_W^2+\frac{(W-1)(2n-1)}{2}T_W.
+\end{align*}
+由于 $q=\frac{1}{W-1}$，与 \Cref{thm:cost_distance_lowerbound} 的证明类似，可分为以下两种情况。
+
+\paragraph{情形 I} 若 $G\in\mathcal{P}_0$，
+则 $\E[T_W]=\frac{n-1}{W-1}(1+\varepsilon)$。由 Chernoff 界以及 $\varepsilon>\sqrt{\frac{W}{40 n}}$，
+可知以至少 $1-e^{-\varepsilon^2n/24W}\geq 1-e^{-40/24}\geq 0.8$ 的概率，
+\[
+\frac{n-1}{{W-1}}(1+\varepsilon)(1-\frac{\varepsilon}{2})\leq T_W
+    \leq \frac{n-1}{{W-1}}(1+\varepsilon)(1+\frac{\varepsilon}{2}).
+\]
+进一步推出
+\[
+\cost^{(s)}(G)\geq \frac{n(n-1)}{2}-\frac{W-1}{2}\cdot
+\Big[\frac{n-1}{W-1}(1+\varepsilon)(1+\frac{\varepsilon}{2})\Big]^2
++\frac{(W-1)(2n-1)}{2}\cdot\Big[\frac{n-1}{W-1}(1+\varepsilon)(1-\frac{\varepsilon}{2})\Big].
+\]
+
+\paragraph{情形 II} 若 $G\in\mathcal{P}_1$，
+则 $\E[T_W]=\frac{n-1}{W-1}(1-\varepsilon)$。由 Chernoff 界以及 $\varepsilon>\sqrt{\frac{W}{40 n}}$，
+可知以至少 $1-e^{-\varepsilon^2n/24W}\geq 1-e^{-40/24}\geq 0.8$ 的概率（对 $G\in \mathcal{P}_1$），有
+\[
+  \frac{n-1}{{W-1}}(1-\varepsilon)(1-\frac{\varepsilon}{2})\leq T_W
+    \leq \frac{n-1}{{W-1}}(1-\varepsilon)(1+\frac{\varepsilon}{2}).
+\]
+进一步推出
+\[
+\cost^{(s)}(G)\leq \frac{n(n-1)}{2}-\frac{W-1}{2}\cdot
+\Big[\frac{n-1}{W-1}(1-\varepsilon)(1-\frac{\varepsilon}{2})\Big]^2
++\frac{(W-1)(2n-1)}{2}\cdot\Big[\frac{n-1}{W-1}(1-\varepsilon)(1+\frac{\varepsilon}{2})\Big].
+\]
+因此，当 $\varepsilon<\frac{1}{2}$ 时，上述两个界之间的差至少为
+\begin{align*}
+-\frac{(n-1)^2}{2(W-1)}(2+\varepsilon^2)3\varepsilon
+    +\frac{(2n-1)(n-1)}{2}\varepsilon
+&\geq \varepsilon(n-1)\left(\frac{2n-1}{2}-\frac{3}{2}\cdot\frac94\cdot\frac{n-1}{W-1}\right)
+\geq \frac{1}{4}\varepsilon n^2,
+\end{align*}
+其中最后一个不等式来自我们关于 $W>10$ 的假设。%
+因此，任何能以相对误差 $\varepsilon/C$（其中 $C$ 为足够大的常数）估计 $\cost^{(s)}(G)$ 的算法，都可用于区分 $G\in\mathcal{P}_0$ 还是 $G\in \mathcal{P}_1$。由 \Cref{lem:CRT_lowerlemma}，任何解决该区分问题的算法平均需要对 $G$ 进行 $\Omega(W/\varepsilon^2)$ 次查询。
+要将证明推广到平均度数为 $d$ 的情形，我们与前一个证明采取相同方式（唯一差别是新添加边的权重为 $1$ 而非 $W$）。  
+\end{proof}
+
+
+\section{距离与相似度场景的对比}
+回顾基于距离的聚类，本文实现了 $\tilde{O}(\sqrt{W}d/\varepsilon^3)$ 的运行时间，并给出了 $\Omega(\sqrt{W}d/\varepsilon^2)$ 的下界；而在基于相似度的聚类中，本文算法的运行时间为 $\tilde{O}(Wd/\varepsilon^3)$，并且有匹配的下界 $\Omega(Wd/\varepsilon^2)$。这揭示了两种设定在复杂度上的一个有趣且可能出人意料的分离现象。
+
+造成这一差异的根源在于，虽然两种情形都能被归约到子图上的连通性估计，但它们需要控制的关键量并不相同。距离情形中，随着阈值增大，子图逐步变稠，本文关心的是连通分量数 $c_j$ 本身；其误差容忍度可以借助 $c_j$ 的规模以及 CRT 框架中的估计器较好地吸收。相似度情形中，随着阈值减小，真正敏感的是补量 $D_j=n-c_j^{(s)}$。当只有极少数大权边存在时，$D_j$ 很小，却直接决定最大生成树顶部若干条边及 profile 前端部分的代价，这使得算法必须对这些小量进行更精细的估计。
+
+换言之，距离情形更像是在追踪“何时大量连通块被合并完”，而相似度情形则需要捕捉“少数高相似度边何时开始形成连接”。正是这种对稀有大权边的敏感性，使得相似度情形在 $W$ 上付出了更高的复杂度代价。这一现象说明：即使两个问题在形式上看似对偶，它们在亚线性时间框架下的可计算性仍可能存在显著差异。
+
+\section{本章小结}
+本章将前一章中的通用框架推广到了相似度情形。针对相似度图中由最大生成树诱导的层次结构，本文首先给出总代价与轮廓向量的定义，并进一步通过估计子图中的关键量 $D_j=n-c_j^{(s)}$，构造了用于近似 $\cost^{(s)}(G)$ 与 $(\cost_1^{(s)},\dots,\cost_n^{(s)})$ 的亚线性时间算法。分析表明，这些算法能够在 $\tilde{O}(Wd/\varepsilon^3)$ 的时间与查询复杂度内达到期望的误差保证。
+
+与此同时，本章还证明了相似度情形下几乎匹配的查询下界，并与距离情形进行了系统比较。结果表明，尽管两类设定在表面形式上非常相近，但由于其对误差敏感的结构量不同，最终在查询复杂度上呈现出本质不同的依赖关系。至此，本文关于两类单链接聚类代价的主要理论结果已经完整建立。

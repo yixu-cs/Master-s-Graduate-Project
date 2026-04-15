@@ -1,0 +1,187 @@
+\section{技术概述}
+
+\subsection{关于估计 $\cost(G)$}
+我们对 $\cost(G)$ 的估计方法主要分三步进行：
+(1) 首先，参照 \cite{chazelle2005approximating} 的框架，将问题归约为估计一系列子图中的连通分量数量；
+(2) 然后，针对我们的设定对其连通分量计数技术进行改造与细化，并给出更贴合的分析；
+(3) 最后，为提升效率，我们利用这串子图上连通分量数的单调性，并采用二分查找策略加速计算。最后一步构成本文的主要技术贡献。
+
+
+\paragraph{聚类代价的归约}
+{利用 MST 中权重为 $j$ 的边数与 $G$ 的某些子图中连通分量数之间的关系（\cite{chazelle2005approximating}），我们在 \cref{thm:formula_cost} 中导出了 $\cost(G)$ 的等价公式。我们证明
+\[
+\cost(G)=\frac{n(n-1)}{2}+\frac12\cdot\sum_{j=1}^{W-1}(c_j^2-c_j),
+\]
+其中 $c_j$ 为由权重至多为 $j$ 的边所诱导的子图的连通分量数。{注意，我们对 $\cost(G)$ 的公式是关于 $c_j$ 的二次函数；这不同于 \citep{chazelle2005approximating} 中 MST 权重是 $c_j$ 的线性函数这一点。}}
+
+\paragraph{应用二分查找策略}
+接下来我们问：估计 $\cost(G)$ 的运行时间能否进一步改进，甚至做到对 $W$ 亚线性？回顾
+$\cost(G)=\frac{n(n-1)}{2}+\frac{1}{2}\sum_{j=1}^{W-1}(c_j^2-c_j)$，
+因此只需近似求和项 $\sum_{j=1}^{W-1}(c_j^2-c_j)$ 即可。%精确计算需要评估所有 $W-1$ 项，代价过高。
+为了设计一个 $o(W)$ 时间算法，我们必须避免逐个估计每个 $c_j$。
+
+关键观察在于序列 $(c_1,\dots,c_W)$ 是非增的：随着 $j$ 增大，$G_j$ 包含更多边，而增加边不可能增加连通分量数{（见 \cref{fig:illustration_monotone}）}。因此序列 $(c_j^2-c_j)$ 也同样非增。我们利用这一单调性来设计更快的算法。
+
+\begin{figure}[!ht]
+    \centering
+    \begin{subfigure}[T]{\textwidth}
+        \centering
+        \includegraphics[width=.6\textwidth]{img/illustration/map_intervals1.png}
+        \caption{非递增序列 $(c_1,\dots,c_{W})$}
+        \label{fig:illustration_monotone}
+    \end{subfigure}
+    \vskip 0pt
+    \begin{subfigure}[T]{\textwidth}
+        \centering
+        \includegraphics[width=.6\textwidth]{img/illustration/map_intervals2.png}
+        \caption{将区间 $[1,n]$ 划分为若干子区间}
+        \label{fig:illustration_intervals}
+    \end{subfigure}
+    \label{fig:binary_search_illustration}
+    \caption{二分查找方法的直观解释。(a) 连通分量序列是非递增的。(b) 我们将范围 $[1,n]$ 划分为若干区间。注意：每个区间内的 $c_j$ 值的数量等于蓝色索引之差（其中蓝色索引指满足 $c_{j_k}\le B_k$ 的最小下标 $k$）。}
+\end{figure}
+
+\textbf{高层思路}
+%
+我们用一组几何级数断点将范围 $[1,n]$ 划分为若干区间 $(B_{i+1},B_i]$：$B_1\ge B_2\ge \dots \ge B_t$，且 $B_{i+1}=B_i/(1+\varepsilon)$（见 \cref{fig:illustration_intervals}）。在每个区间内，$c_j$ 的取值彼此接近，因此我们用一个代表值（例如 $B_i$）来近似该区间内所有 $c_j$。于是我们将
+$\sum_{j=1}^{W-1}(c_j^2-c_j)$ 近似为：
+\[
+\sum_{i=1}^{t} \left\{\text{落在 } (B_{i+1}, B_i] \text{ 中的 } c_j \text{ 个数}\right\}\cdot (B_i^2 - B_i).
+\]
+
+为统计某个区间中 $c_j$ 的个数，我们在序列 $(c_1,\dots,c_W)$ 上做二分查找，以定位对应端点的下标。
+如 \cref{fig:illustration_intervals} 所示，对每个端点 $B_k$，我们用二分查找找到最小的下标 $j_k$（蓝色标记）使得 $c_{j_k}\le B_k$。那么区间 $(B_{i+1},B_i]$ 中 $c_j$ 的数量就等于端点 $B_{i+1}$ 与 $B_i$ 所对应下标之差。例如，若 $B_1$ 与 $B_2$ 对应的下标分别为 $1$ 与 $3$，则 $(B_2,B_1]$ 的数量为 $3-1=2$。
+由于每次二分查找需要 $O(\log W)$ 步，而区间数量为
+$O(\log_{1+\varepsilon} W)=O((\log W)/\varepsilon)$，
+我们最多只需访问序列 $(c_1,\dots,c_W)$ 的
+$O((\log^2 W)/\varepsilon)$ 个位置。
+
+每个 $c_j$ 都可在时间 $\tilde{O}(\sqrt{W}d/\varepsilon^2)$ 内估计到加性误差 $\max\{\varepsilon n/\sqrt{W},\, \varepsilon c_j\}$，因此总运行时间变为$\tilde{O}\!\left(\frac{\sqrt{W}d}{\varepsilon^2}\cdot \frac{\log^2 W}{\varepsilon}\right)
+=\tilde{O}\!\left(\frac{\sqrt{W}d}{\varepsilon^3}\right)$.
+这就得到我们所需的、关于 $W$ 亚线性的 $\cost(G)$ 估计算法。
+
+\textbf{挑战}
+然而，主要挑战在于：我们无法直接访问真实序列 $(c_1,\dots,c_W)$，只能获得近似估计 $\hat{c}_j$。由于估计误差，估计序列 $(\hat{c}_1,\dots,\hat{c}_W)$ 可能不再单调，使得上述算法无法直接应用。
+
+\textbf{应对挑战}
+在 \xref{sec:binarysearch} 中，我们抽象出一个核心技术问题：给定一个\emph{非增}序列
+$X=(x_1,x_2,\dots,x_W)$（每个 $x_j\in[L,R]$）的含噪版本，目标是在不逐项估计每个元素的情况下，获得对 $X$ 的简洁近似表示。我们相信这一抽象及其解法也将对其他亚线性算法有用。
+
+为便于理解，先考虑所有 $x_j$ 已知的简单情形。我们将区间 $[L,R]$ 划分为 $t$ 个子区间：
+\[
+[B_t,B_{t-1}],\ (B_{t-1},B_{t-2}],\ \dots,\ (B_2,B_1],
+\]
+其中 $L=B_t<B_{t-1}<\dots<B_1=R$。利用 $X$ 的非增性，我们可对每个端点 $B_i$ 二分查找，找出最小下标 $j_i$ 使得 $x_{j_i}\le B_i$，从而计算每个区间中落入的元素个数。随后用代表值（如 $B_i$）近似该区间内所有取值。
+
+在一般情形中，我们无法直接得到 $x_j$，只能得到满足误差界
+$|\hat{x}_j-x_j|\le T_j$ 的估计 $\hat{x}_j$。这些估计可能破坏单调性，因此我们需要设计更鲁棒的区间端点。具体而言，只要
+$T_j<\min\{B_{i-1}-B_i,\ B_{i+1}-B_{i+2}\}$，
+我们就能保证：若 $x_j\in(B_{i+1},B_i]$，则 $\hat{x}_j$ 落在同一或相邻的区间中。此外，我们还在 \cref{lem:foundindices} 中证明：即便在含噪序列 $\widehat X$ 上做二分查找，仍可保持一种弱单调性——对任意两个键值 $B<B'$，其对应下标 $j_B$ 与 $j_{B'}$ 满足 $j_B\ge j_{B'}$，从而保证区间计数的一致性。进而可确保用 $B_i$ 近似 $x_j$ 只引入较小误差（见 \cref{lem:bound_of_xj}）。
+
+最后，我们必须谨慎选择区间端点：端点过少会导致每个区间内的近似不够准确；端点过多则会导致运行时间过大，并因估计噪声而降低鲁棒性。通过在两者之间取得恰当平衡，\junk{-- 例如选择几何间隔的端点 --} 我们可同时保证对整个序列近似的精度与效率。
+
+\textbf{回到对 $\cost(G)$ 的近似}
+我们现在将上述二分查找策略应用于聚类代价 $\cost(G)$ 的估计，并使用估计序列 $(\hat{c}_1,\dots,\hat{c}_W)$。
+
+如前所述，在此情形下选择合适的区间端点并不容易。我们将端点设计为与 $\hat{c}_j$ 的误差界相匹配：其满足$|\hat{c}_j-c_j|\le T_j := O\!\left(\varepsilon\cdot \max\left\{\frac{n}{\sqrt{W}},\, c_j\right\}\right)$.
+为此，我们将范围 $[1,n]$ 划分为三个子区间——
+$[1,\varepsilon n/\sqrt{W})$、$[\varepsilon n/\sqrt{W}, n/\sqrt{W})$ 与 $[n/\sqrt{W},n]$——并在每个子区间内分别构造等差与等比的端点序列 $B_i$。这样我们只需使用 $O(\log W/\varepsilon)$ 个区间，仍能维持所需的近似保证。
+
+对每个区间，我们用二分查找确定其中包含的 $\hat{c}_j$ 数量，每个区间需要 $O(\log W)$ 次访问。因此，总的 $\hat{c}_j$ 查询次数为$O\!\left(\frac{\log^2 W}{\varepsilon}\right)$，
+估计 $\cost(G)$ 的总运行时间为该数量乘以估计单个 $\hat{c}_j$ 的代价，从而得到 $\tilde{O}(\sqrt{W}d/\varepsilon^3)$ 的时间复杂度。
+
+\textbf{备注}
+一个自然想法是将我们的二分查找策略用于近似 MST 的权重：
+$\cost(\mathrm{MST}) = n - W + \sum_{j=1}^{W-1} c_j$。
+确实，我们可以复用二分查找框架，使得只需访问$O\!\left(\frac{\log^2 W}{\varepsilon}\right)$
+个关于真实值 $c_j$ 的估计 $\hat{c}_j$。然而，为保证对 MST 权重的 $(1+\varepsilon)$-近似，每个 $\hat{c}_j$ 必须以加性误差
+$\varepsilon\cdot \max\left\{\frac{n}{W},\, c_j\right\}$
+去近似 $c_j$，这会导致每次估计需要
+$\tilde{O}\!\left(\frac{Wd}{\varepsilon^2}\right)$
+的查询时间（\Cref{lem:appncc}）。因此，我们并未获得相较于 \cite{chazelle2005approximating} 原算法的渐近改进。该限制并不意外，因为 \cite{chazelle2005approximating} 已给出了近似 MST 权重所需查询次数的下界$\Omega\!\left(\frac{Wd}{\varepsilon^2}\right)$.
+
+
+
+\subsection{剖面向量的简洁表示}
+下面我们给出一种高效构造剖面向量估计 $(\widehat{\cost}_1,\dots,\widehat{\cost}_n)$ 的简洁表示的方法，该估计用于近似真实的聚类代价剖面 $(\cost_1,\dots,\cost_n)$。
+%
+%
+为此，我们首先利用 MST 中边数与连通分量数之间的关系，在 \cref{eqn:cost_k} 中推出 $k$-聚类代价的等价公式：
+\[
+\cost_k=\sum_{i=1}^{n-k}w_i
+=n+\sum_{j=1}^{w_{n-k}-1}c_j-k\cdot w_{n-k}.
+\]
+核心挑战在于：对任意给定的 $k$，$w_{n-k}$（即 MST 中第 $(n-k)$ 小的边权）难以确定。
+
+接着我们观察到：对任意权重 $j\in\{1,\dots,W\}$，MST 中权重至多为 $j$ 的边的数量可以表示为 $n-c_j$。%
+因此，若 $w_{n-k}=j$，我们便可据此计算 $\cost_k$。
+特别地，对任意 $j\in\{1,\dots,W\}$，若 $k=c_j$，则有
+$\cost_k=n+\sum_{i=1}^{j-1}c_i-c_j\cdot j$，如 \cref{lem:costk} 所述。
+
+在我们的二分查找策略中，我们将 $c_j$ 的取值划分到若干区间，并用每个区间的端点代表该区间内的所有 $c_j$。这启发了一种自然的方式来估计 $\cost_{c_j}$：
+对每个 $c_j$，我们使用一个代表值 $\overline{\cost}_{B_i}$ 来估计 $\cost_{c_j}$，如 \cref{eqn:cost_Bi} 所述，其中 $B_i$ 为与 $c_j$ 对应的区间端点。
+
+此外，我们注意到剖面向量 $(\cost_1,\dots,\cost_n)$ 关于 $k$ 是单调的（$k$ 从 $1$ 到 $n$ 变化）。
+因此，当 $k\in[B_{i+1},B_i)$ 时，$\cost_k$ 的取值落在区间
+$(\overline{\cost}_{B_i},\overline{\cost}_{B_{i+1}}]$ 内。于是我们可以用
+$\overline{\cost}_{B_{i+1}}$ 作为该区间内所有 $\cost_k$ 的代表值。
+具体做法是：将索引范围 $[1,n]$ 划分为 $O(\log W/\varepsilon)$ 个区间。
+对每个区间，我们在选定端点 $B_{i+1}$ 处估计聚类代价为 $\overline{\cost}_{B_{i+1}}$，
+并令对区间内所有 $k$ 都用 $\widehat{\cost}_k=\overline{\cost}_{B_{i+1}}$ 来近似 $\cost_k$。
+
+我们对任意固定的 $k$ 给出 $\cost_k$ 估计的精度保证（见 \cref{lem:costk}）。其思路如下。
+注意到
+\[
+|\widehat{\cost}_k-\cost_k|
+=|\overline{\cost}_{B_{i+1}}-\cost_k|
+\le |\overline{\cost}_{B_{i+1}}-\cost_{c_{j_{i+1}}}|
++|\cost_{c_{j_{i+1}}}-\cost_k|,
+\]
+其中 $j_{i+1}$ 是满足 $\hat{c}_{j_{i+1}}\le B_{i+1}$ 的最小下标。我们分别对这两项进行界定。
+第一，对每个区间而言，$B_{i+1}$ 与 $c_{j_{i+1}}$ 很接近，因此
+$|\overline{\cost}_{B_{i+1}}-\cost_{c_{j_{i+1}}}|$ 很小。
+第二，由于 $k$ 与 $c_{j_{i+1}}$ 都被相邻的区间端点所约束，
+$|\cost_{c_{j_{i+1}}}-\cost_k|$ 也同样很小。于是误差 $|\widehat{\cost}_k-\cost_k|$ 得到控制。
+
+我们在 \cref{thm:profile} 中证明：对所有 $k\in[n]$ 的这些误差求和，总计仅带来
+$\varepsilon\cdot \cost(G)=\varepsilon\sum_{k=1}^{n}\cost_k$ 的加性误差；
+因此，从\emph{平均意义}上看，对每个 $\cost_k$ 的估计都达到了 $(1+\varepsilon)$-近似。
+
+\subsection{相似度场景}
+下面我们考虑相似度图上的单链接聚类。在这种情况下，凝聚式聚类算法在每一步都会合并相似度最高的两个簇。两个簇之间的相似度定义为：其成员点对之间相似度的最大值。回顾 $w_1^{(s)},w_2^{(s)},\dots,w_{n-1}^{(s)}$ 为图 $G$ 的最大生成树（MaxST）边权按非递增顺序排列后的序列，并且相似度图上 SLC 的代价定义为
+\[
+\cost^{(s)}(G)= \sum_{k=1}^{n} \cost_k^{(s)}
+=\sum_{i=1}^{n-1}(n-i)\cdot w_i^{(s)},
+\]
+其中 $\cost_k^{(s)}=\sum_{i=1}^{n-k} w_i^{(s)}$ 为对应 $k$-聚类的代价。
+
+为了将我们的方法推广到相似度设定（其与最大生成树更为相关），我们首先在 \cref{thm:costsimformula} 中推导出聚类代价的一个等价公式：
+\[
+\cost^{(s)}(G)= \sum_{j=1}^W\frac{(c_j^{(s)}+n-1)(n-c_j^{(s)})}{2},
+\]
+其中 $c_j^{(s)}$ 表示由权重\emph{至少}为 $j$ 的边所诱导的子图中的连通分量数。
+
+要对 $\cost^{(s)}(G)$ 做 $(1+\varepsilon)$-近似，只需将每个 $c_j^{(s)}+n-1$ 以加性误差 $\varepsilon n$ 近似，并将每个 $n-c_j^{(s)}$ 以加性误差 $\max\{\varepsilon n/W,\ \varepsilon(n-c_j^{(s)})\}$ 近似即可。前者可在期望 $\tilde{O}(d/\varepsilon^2)$ 时间内完成。然而，对 $n-c_j^{(s)}$ 的估计在技术上更为微妙。
+
+我们此前用于估计连通分量数的算法（\cref{alg:appncc}）在期望 $\tilde{O}(Wd/\varepsilon^2)$ 时间内只能达到加性误差
+$\max\{\varepsilon n/W,\ \varepsilon c_j^{(s)}\}$。
+但当 $c_j^{(s)}>n/2$ 时，%
+\cref{alg:appncc} 的误差会大于 $\varepsilon(n-c_j^{(s)})$，从而无法满足我们的需求。
+
+为解决该问题，我们观察到：当 $c_j^{(s)}$ 很大时，大多数顶点都是孤立点。因此，我们将“孤立顶点的数量”和“非孤立部分中连通分量的数量”分开估计。
+通过这一细化，我们可以在 $\tilde{O}(Wd/\varepsilon^2)$ 时间内，将 $n-c_j^{(s)}$ 估计到加性误差
+\[
+\max\{\varepsilon n/W,\ \varepsilon\min\{c_j^{(s)},\, n-c_j^{(s)}\}\},
+\]
+如 \cref{lem:appncc_sim} 所述。
+
+最后，我们对一列关于 $n-c_j^{(s)}$ 的估计值应用二分查找，并将区间端点设计为与 $n-c_j^{(s)}$ 的误差界相匹配。由于这些误差界比距离情形更复杂，端点选择需要更谨慎。具体而言，我们将范围 $[0,n-1]$ 划分为五个子区间——
+$[0,\varepsilon n/W)$、$[\varepsilon n/W, n/W)$、$[n/W, n/2)$、$[n/2, n-n/W)$、以及 $[n-n/W, n-1]$——并在每个子区间内根据等差或等比数列构造区间端点 $B_i$。这样我们只需使用 $O(\log W/\varepsilon)$ 个区间，同时仍能保持所需的近似保证。
+
+我们在 \cref{thm:cost_similarity} 中证明：将对 $c_j^{(s)}+n-1$ 与 $n-c_j^{(s)}$ 的估计所对应的乘积项求和，可得到对 $\cost^{(s)}(G)$ 的良好近似。
+\subsection{度量空间}
+在该设定下，我们的方法与 Czumaj 和 Sohler 关于度量空间中 MST 权重估计的工作 \cite{czumaj2009estimating} 密切相关。我们首先将聚类代价表示为在 $\tilde{O}(\log n/\varepsilon)$ 个子图上连通分量数的一个二次函数。为估计连通分量数，我们利用 \cite{czumaj2009estimating} 的算法：该算法运行时间为 $\tilde{O}(n/\varepsilon^6)$，并能识别一组\emph{代表顶点（representative vertices）}——其邻域被许多其他顶点共享的顶点——从而使算法只需检查这些代表顶点的邻域即可。
+我们的贡献包括：对连通分量数估计的更精细误差分析，以及关于 $\cost(G)$ 的新下界（用代表顶点数量与连通分量数来刻画）。借助这些结论，我们证明：将代价公式直接应用于连通分量估计值，即可得到对聚类代价的 $(1+\varepsilon)$-近似，无论度量表示距离还是相似度均成立。
+
+\subsection{下界}
+我们的下界建立在 \cite{chazelle2005approximating} 中研究的“区分两种带偏硬币分布”的分布式问题之上。利用该问题的困难性，我们构造两类图分布，使得以高概率它们的总聚类代价 $\cost(G)$ 至少相差 $1+\varepsilon$ 倍。随后我们证明：任何仅进行 $o(\sqrt{W}d/\varepsilon^2)$ 次查询的算法，都无法区分从这两类分布中抽取的图。该构造与 \cite{chazelle2005approximating} 中用于 MST 下界的构造非常相近，但采用了不同的边权设置。对基于相似度的聚类代价 $\cost^{(s)}(G)$ 的近似下界，也可通过类似论证得到。

@@ -1,0 +1,29 @@
+% !TeX root = ../main.tex
+
+\ustcsetup{
+  keywords  = {单链接层次聚类, 亚线性时间算法, 随机算法, 近似算法},
+  keywords* = {Single-linkage clustering, Sublinear time algorithms, Randomized algorithm, Approximation algorithms},
+}
+
+\begin{abstract}
+单链接聚类（single-linkage clustering）是一类基础且应用广泛的层次聚类方法。该方法起初将每个顶点视为一个单独的簇，随后不断合并簇间距离最小或相似度最大的两个簇，直到所有顶点合并为一个簇。然而，精确构造单链接层次结构至少需要与输入规模线性相关的时间，这在大规模数据场景下往往难以承受。为此，本文围绕单链接聚类的结构特征引入了一组新的代价函数，并研究如何在亚线性时间内对这些代价进行近似估计。
+
+在距离情形下，单链接 $k$-聚类可等价表述为：先构造图的最小生成树（Minimum Spanning Tree, MST），再删除其中权重最大的 $k-1$ 条边。基于这一观察，本文将单链接 $k$-聚类的代价定义为所得 $k$ 个连通分量内部生成森林的权重之和；进一步地，将所有层级上聚类代价的总和定义为单链接层次结构的总代价，并将由全部 $k$-聚类代价组成的向量视为层次结构的轮廓表示。
+
+本文假定输入为一个具有 $n$ 个顶点、平均度数为 $d$、最大边权为 $W$ 的图 $G$，并允许算法以查询方式访问其邻接链表。在这一模型下，本文提出了一种基于采样的亚线性时间算法，能够在与输入规模 $n$ 无关的时间内近似单链接 $k$-聚类代价；对于任意 $0<\varepsilon<1$，该估计在平均意义下可达到 $(1+\varepsilon)$ 近似。进一步地，本文还给出了在相同量级时间复杂度下近似单链接层次结构总代价与轮廓向量的算法，并证明了相应的查询复杂度下界，从而说明所提出算法在主要参数依赖上已接近最优。
+
+本文还将上述结果推广到相似度情形，即图中边权表示点对之间的相似程度而非距离。在这一情形下，单链接聚类由最大生成树（Maximum Spanning Tree, MaxST）刻画。针对该情形，本文同样给出了亚线性时间算法，并证明了与之近乎匹配的查询下界。研究结果表明，距离情形与相似度情形在亚线性可计算性上存在一个有趣且并不显然的复杂度分离现象。最后，本文还将方法扩展到度量空间（metric space）情形，并通过大量真实数据实验验证了所提方法的有效性与实用性。
+
+\end{abstract}
+
+\begin{abstract*}
+Single-linkage clustering is a fundamental method for data analysis. 
+The process begins by treating each vertex as an individual cluster and iteratively merges the two clusters with the minimum inter-cluster distance until all vertices are unified into a single cluster. However, computing a single-linkage clustering exactly requires time linear to the input size, which becomes computationally expensive in the era of big data. To address this, we define new cost functions that capture the essential characteristics of the data and design algorithms to approximate these costs in sublinear time, thereby facilitating large-scale data analysis.
+
+Intuitively, a single-linkage $k$-clustering (a partition into $k$ clusters) can be obtained by computing a minimum spanning tree (MST) and removing the $k-1$ edges with the largest weights. Therefore, we define the cost of a single-linkage $k$-clustering as the sum of the weights of the spanning forests within the $k$ clusters. Furthermore, since single-linkage clustering computes a hierarchical structure, we define the total cost of the hierarchy as the sum of the costs across all clustering levels.
+
+In this paper, we assume the input is a graph $G$ with $n$ vertices, an average degree $d$, and a maximum edge weight $W$. Given query access to the adjacency list of $G$, we propose a sampling-based algorithm that can rapidly approximate the cost of a single-linkage $k$-clustering for any $k$ in time independent of $n$. Specifically, for any $0 < \varepsilon < 1$, the algorithm provides a $(1+\varepsilon)$-approximation on average. Notably, our results ensure that the total cost of the single-linkage hierarchy can be estimated within the same time complexity and approximation ratio. We further establish a lower bound on the query complexity, proving that our algorithm is nearly optimal.
+
+Additionally, we extend our framework to the similarity setting, where edge weights represent the proximity (similarity) between points rather than distance. In this scenario, the clustering cost is defined by a maximum spanning tree (MaxST). We present sublinear-time algorithms and prove nearly matching lower bounds for this setting as well. These findings reveal an interesting and perhaps surprising separation between the distance and similarity settings. Finally, we extend our algorithms to metric spaces and validate our theoretical findings through extensive experiments.
+
+\end{abstract*}

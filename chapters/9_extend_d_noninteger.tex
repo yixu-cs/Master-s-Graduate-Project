@@ -1,0 +1,47 @@
+% !TeX root = ../main.tex
+
+\chapter{推广情形}\label{ch:appendix-extensions}
+
+\section{处理 $d$ 未知的情况}
+\label{sec:appendix-no_given_d}
+在 \cref{alg:appncc}（或 \cref{alg:appncc_sim}）中，为了估计连通分量个数 $c$（或 $D=n-c$），算法会采样若干顶点，并以它们为起点进行 BFS；过程中涉及两个阈值：$\Gamma=\lceil4k/\varepsilon\rceil$ 与 $d^{(G)}=d\cdot\Gamma$。
+注意在 \cref{alg:appncc} 中 $k=\sqrt{W}$，而在 \cref{alg:appncc_sim} 中 $k=W$。
+
+当 $d$ 未给定时，本文参考 \citet{chazelle2005approximating}，采样 $2\Gamma$ 个顶点，并令 $d^{(G)}$ 等于这些采样顶点中的最大度数。
+注意我们可以在期望 $d\cdot\Gamma$ 时间内计算 $d^{(G)}$，因为对每个被采样的顶点 $v$，我们可在 $\deg(v)$ 时间内获知其度数。
+我们还将说明：以一个较大的常数概率，$d^{(G)}$ 的秩（rank）为 $\Theta(\frac{n}{\Gamma})$，并且度数大于 $d^{(G)}$ 的顶点数至多为 $\frac{n}{4\Gamma}$。
+我们有
+\[
+\Pr\left[\text{$d^{(G)}$ 的秩 }>\frac{n}{4\Gamma}\right]
+\leq \left(1-\frac{1}{4\Gamma}\right)^{2\Gamma}
+\leq \mathrm{e}^{-8}.
+\]
+另一方面也有
+\[
+\Pr\left[\text{$d^{(G)}$ 的秩 }>\frac{n}{16\Gamma}\right]
+= \left(1-\frac{1}{16\Gamma}\right)^{2\Gamma}
+\geq \mathrm{e}^{-\frac{2}{8}}
+\geq 1-\frac{1}{4}=\frac{3}{4}.
+\]
+因此，以至少 $1-(e^{-8}+1/4)$ 的概率，$d^{(G)}$ 的秩落在区间
+$(\frac{n}{16\Gamma},\frac{n}{4\Gamma})$ 内。
+这意味着 $d^{(G)} \le 16 d\cdot\Gamma$；同时，包含度数大于 $d^{(G)}$ 的顶点（即秩低于 $d^{(G)}$ 的顶点）的连通分量个数至多为 $\frac{n}{\Gamma}$。
+此外，大小超过 $\Gamma$ 的连通分量个数也至多为 $\frac{n}{\Gamma}$。于是有
+\[
+c-\frac{2 n}{\Gamma}\leq c_U\leq c.
+\]
+关于 $c$ 或 $D=n-c$ 的理论保证的其余证明，可参考 \cref{lem:appncc} 或 \cref{lem:appncc_sim} 的证明。
+
+\section{处理非整数边权}
+\label{sec:appendix-rounding-weights}
+当边权来自区间 $[1,W]$ 且不一定为整数，并且 $1>\varepsilon>0$ 时，我们可以先将边权乘以 $1/\varepsilon$，再向下取整到最近的整数。得到的权重为 $\{1,\dots,\lfloor W/\varepsilon\rfloor\}$ 中的整数。记缩放后的边权为 $w'$，缩放并取整后的边权为 $w''$。
+对任意边 $e$，其取整误差至多为 $1$，即 $|w'(e)-w''(e)|\le 1$。
+
+用 $M$ 表示原始权重下 MST 的代价，用 $M'$ 表示缩放权重下 MST 的代价，用 $M''$ 表示缩放并取整权重下 MST 的代价，则有 $M=\varepsilon M'$，且
+$|M'-M''|\le n-1$。
+因此 $|M-\varepsilon M''|\le \varepsilon(n-1)\le \varepsilon M$。
+也就是说，我们可以通过缩放并取整后的权重来近似原始 MST 的代价。
+
+距离情形下得到的运行时间为 $\tilde O(\sqrt{W}/\varepsilon^{3.5})$。
+误差至多为 $(1\pm \varepsilon)^2 \le 1\pm 3\varepsilon$。
+将 $\varepsilon$ 替换为 $\varepsilon/3$ 即可得到 $(1\pm \varepsilon)$-近似。

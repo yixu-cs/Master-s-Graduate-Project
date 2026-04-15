@@ -1,0 +1,5 @@
+chapters/*.aux
+.vscode
+main.*
+!main.tex
+!main.pdf

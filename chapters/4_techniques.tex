@@ -1,0 +1,293 @@
+% !TeX root = ../main.tex
+
+\section{算法设计难点与核心思想}
+在前文介绍完相关技术准备之后，本节开始真正建立本文方法框架的核心思路：在不显式构造最小生成树或最大生成树的前提下，如何直接近似单链接层次结构的总代价与轮廓向量。困难在于，这些目标表面上依赖于整棵生成树中边权的全局排序，而任何逐边恢复该排序的做法都难以突破线性时间。为此，本文采取两步式的处理思路。
+
+第一步是\emph{归约}。本文不再直接追踪生成树上的边，而是借助子图将聚类代价改写为关于连通分量数的求和公式。这样一来，原问题被转化为：如何在多个阈值下快速估计子图中的连通分量数量。这一转化的关键意义在于，连通分量数是亚线性图算法中已有成熟工具可处理的对象。
+
+第二步是\emph{统一加速}。即便每个阈值下的连通分量数都可以被近似，若仍对所有阈值逐一调用子程序，总开销依然会与 $W$ 线性相关。本文观察到，这些待估计的量关于阈值是单调变化的，因此可以只在少量“代表性位置”上进行估计，再利用带噪二分查找与区间离散化恢复整段信息。这样便将“逐点估计”转化为“结构化估计”，从而显著降低总复杂度。
+
+因此，本章的核心任务有二：其一，建立从单链接聚类代价到连通分量数的归约公式；其二，提出一个能够处理含误差单调序列的通用离散化与查找策略。后续距离情形与相似度情形下的具体算法，正是在这一通用框架上作出的不同实例化。
+
+\section{聚类代价向连通分量数的归约}\label{sec:distancemeasure}
+
+\subsection{距离代价的归约}
+
+回顾距离情形下层次化 SLC 的代价为
+$\cost(G)=\sum_{i=1}^{n-1}(n-i)\cdot w_i$，其中 $w_i$ 是 MST 中第 $i$ 小的边权。
+类似于关于近似 MST 代价的工作 \citep{chazelle2005approximating}，我们将把 $\cost(G)$ 表示为 $G$ 的某些子图中连通分量数量的函数。
+为此，令 $G_j$ 表示由权重至多为 $j$ 的边所诱导的子图，令 $c_j$ 表示 $G_j$ 的连通分量数量。特别地，令
+$G_0$ 表示由 $n$ 个单点顶点构成的图，因此 $c_0=n$。我们假设图 $G$ 是连通的，从而顶层簇（对应 $1$-SLC）包含所有顶点。
+我们假设 $G$ 的边权为整数。若不是整数，则可将权重按因子 $\approx 1/\varepsilon$ 进行缩放，并将其四舍五入到最近的整数。细节见 \xref{sec:appendix-rounding-weights}。
+
+\begin{theorem}\label{thm:formula_cost}
+设 $G$ 是一个含 $n$ 个顶点的连通图，边权取自 $\{1,\dots,W\}$。则有
+\[
+\cost(G)=\frac{n(n-1)}{2}+\frac12\cdot \sum_{j=1}^{W-1}(c_j^2-c_j).
+\]
+\end{theorem}
+
+\begin{proof}
+令 $n_j$ 表示 MST 中权重为 $j$ 的边的条数。
+注意到，MST 中权重为 $1$ 的边数为 $n_1=n-c_1=c_0-c_1$；权重为 $2$ 的边数为 $n_2=c_1-c_2$；$\dots$；一般地，对任意整数 $j\in\{1,\dots,W\}$，权重为 $j$ 的边数为
+$n_j=c_{j-1}-c_j$。由我们关于图 $G$ 连通的假设可知 $c_W=1$。于是有
+
+{
+% \allowdisplaybreaks
+\begin{align*}
+\cost(G)
+&=\sum_{i=1}^{n-1}(n-i)\cdot w_i
+\tag{由 \cref{eqn:costG_MST}}\\
+&=\sum_{i=1}^{n_1}(n-i)\cdot 1+\sum_{i=n_1+1}^{n_1+n_2}(n-i)\cdot 2+\cdots+\sum_{i=n_1+\cdots+n_{W-1}+1}^{n_1+\cdots+n_W}(n-i)\cdot W
+\tag{按边权分组重排求和}\\
+&=\sum_{i=1}^{n-c_1}(n-i)\cdot 1 + \sum_{i=n-c_1+1}^{n-c_2}(n-i)\cdot 2 + \dots + \sum_{i=n-c_{W-1}+1}^{n-c_W}
+(n-i)\cdot {W}
+\tag{因为 $n_j=c_{j-1}-c_j$}\\
+&=\sum_{i=1}^{n-c_W}(n-i) + \sum_{i=n-c_1+1}^{n-c_2}(n-i)\cdot 1 + \dots + \sum_{i=n-c_{W-1}+1}^{n-c_W}
+(n-i)\cdot (W-1)
+\tag{从每一项中提取 $(n-i)$ 并合并同类项}\\
+&=\sum_{i=1}^{n-c_W}(n-i) + \sum_{i=n-c_1+1}^{n-c_W}(n-i) + \dots + \sum_{i=n-c_{W-1}+1}^{n-c_W}(n-i)
+\tag{重复此分解直至所有求和都以 $i=n-c_W$ 结束}\\
+&=\sum_{i=1}^{n-1}i + \sum_{i=1}^{c_1-1}i + \dots + \sum_{i=1}^{c_{W-1}-1}i
+\tag{将 $(n-i)$ 替换为 $i$，并注意到 $c_W=1$}\\
+&=\sum_{j=0}^{W-1}\frac{(1+c_j-1)\cdot(c_j-1)}{2}
+\tag{注意到 $c_0=n$}\\
+&=\frac{n(n-1)}{2}+\frac12\cdot \sum_{j=1}^{W-1}(c_j^2-c_j).
+\end{align*}
+}
+
+\end{proof}
+
+
+
+\subsection{相似度代价的归约}
+类似地，我们再来推导相似度情形下聚类代价的一个等价公式。
+令 $n_j$ 表示 MaxST 中权重为 $j$ 的边的条数。
+对每个权重 $j$，
+$G_j^{(s)}$ 包含所有权重 $\ge j$ 的边。
+令 $c_j^{(s)}$ 为 $G_j^{(s)}$ 中连通分量的数量。若假设整个图 $G$ 连通，则可观察到 $c_1^{(s)}=1$ 且 $c_{W+1}^{(s)}=n$。
+此外，有 $\sum_{i<j}n_i=c_j^{(s)}-1$，从而得到 $n_j=c_{j+1}^{(s)}-c_j^{(s)}$。%
+  
+\begin{theorem}\label{thm:costsimformula}
+设 $G$ 为一个含 $n$ 个顶点的连通图，边权取自 $\{1,\dots,W\}$。则
+\[
+\cost^{(s)}(G)=\sum_{j=1}^W\frac{(c_j^{(s)}+n-1)(n-c_j^{(s)})}{2}.
+\]
+\end{theorem}
+
+\begin{proof}
+相似度图中的聚类代价可如下推导：
+\begin{align*}
+\cost^{(s)}(G)
+&=\sum_{i=1}^{n-1}(n-i)\cdot w_i^{(s)}
+\tag{由 \cref{eqn:costG_similarity}}\\
+&=\sum_{i=1}^{n_W}(n-i)\cdot W
++\sum_{i=n_W+1}^{n_W+n_{W-1}}(n-i)\cdot(W-1)
++\dots+\sum_{i=n_W+\dots+n_2+1}^{n_W+\dots+n_2+n_1}(n-i)\cdot1\\
+&\hspace{2em}\tag{按边权对各项分组重排求和}\\
+&=\sum_{i=1}^{n-c_W^{(s)}}(n-i)\cdot W+\dots+\sum_{i=n-c_3^{(s)}+1}^{n-c_2^{(s)}}(n-i)\cdot2+\sum_{i=n-c_2^{(s)}+1}^{n-c_1^{(s)}}(n-i)\cdot1
+\tag{因为 $n_j=c_{j+1}^{(s)}-c_j^{(s)}$}\\
+&=\sum_{i=c_W^{(s)}}^{n-1}i\cdot W+\dots+\sum_{i=c_2^{(s)}}^{c_3^{(s)}-1}i\cdot2+\sum_{i=c_1^{(s)}}^{c_2^{(s)}-1}i\cdot1
+\tag{将 $(n-i)$ 替换为 $i$}\\
+&=\sum_{i=c_W^{(s)}}^{n-1}i\cdot (W-1)+\dots+\sum_{i=c_2^{(s)}}^{c_3^{(s)}-1}i\cdot(2-1)+\sum_{i=c_1^{(s)}}^{n-1}i\cdot1\\
+&\hspace{2em}\tag{从每个求和中提取 $i$ 并合并项}\\
+&=\sum_{i=c_W^{(s)}}^{n-1}i+\dots+\sum_{i=c_2^{(s)}}^{n-1}i+\sum_{i=c_1^{(s)}}^{n-1}i
+\tag{重复该分解直至所有求和都以 $i=n-1$ 结束}\\
+&=\sum_{j=1}^W\frac{(c_j^{(s)}+n-1)(n-c_j^{(s)})}{2}.
+\end{align*}
+\end{proof}
+
+我们指出，MaxST 的总权重也可用类似方式推出：
+\[
+\cost(\mathrm{MaxST})
+=\sum_{j=1}^{W} j\cdot(c_{j+1}^{(s)}-c_j^{(s)})
+=1\cdot(c_2^{(s)}-c_1^{(s)})+2\cdot(c_3^{(s)}-c_2^{(s)})+\cdots+W\cdot(c_{W+1}^{(s)}-c_W^{(s)})
+\]
+\[
+=nW-\sum_{j=1}^{W}c_j^{(s)}
+=\sum_{j=1}^W (n-c_j^{(s)}).
+\]
+由上一定理以及对任意 $j$ 都有 $c_j^{(s)}\ge c_1^{(s)}=1$ 这一事实，可得到如下结论。
+
+\begin{fact}\label{fact:lbcostsim-n2}
+有
+$\cost^{(s)}(G)\ge \frac{(c_1^{(s)}+n-1)(n-c_1^{(s)})}{2}
+=\frac{(1+n-1)(n-1)}{2}
+=\frac{n(n-1)}{2}$。
+\end{fact}
+
+\begin{fact}\label{fact:lbcostsim-maxst}
+有
+$\cost^{(s)}(G)\ge \frac{n}{2}\cdot\cost(\mathrm{MaxST})$。
+\end{fact}
+
+
+\section{基于二分查找的通用加速策略}\label{sec:binarysearch}
+%
+
+如前所述，我们的目标是高效近似总聚类代价 $\cost(G)$，而这可归约为估计求和项
+$\sum_{j=1}^{W-1}(c_j^2-c_j)$。
+一个关键观察是序列 $(c_1,\dots,c_W)$ 是非增的：随着 $j$ 增大，子图 $G_j$ 包含更多边，从而连通分量数量减少。
+这种单调性提示我们：或许可以仅用少量代表值对该序列进行简洁概括。
+然而，我们只能访问估计值 $\hat{c}_j$，估计误差可能会破坏单调性。
+因此我们转而研究该问题的一个抽象版本：当只能得到含噪估计时，如何高效近似一个非增序列上的求和。
+这一抽象同样出现在我们处理基于相似度聚类的算法中，并且我们认为它在其他亚线性或局部计算场景中也可能具有独立意义。
+%
+下面更形式化地描述这一抽象问题：给定一个\emph{非增}序列 $X$ 的含噪版本，
+其元素为 $(x_1,x_2,\dots,x_W)$，且每个元素 $x_j$ 取值于区间 $[L,R]$（其中 $L$ 与 $R$ 分别是 $X$ 最小与最大元素的下界与上界），
+我们希望在不对每个 $x_j$ 分别做近似的前提下，为所有 $x_j$ 构造一个简洁近似表示。
+先假设我们能获得序列 $X$ 的精确值。
+我们将区间 $[L,R]$ 划分为 $t-1$ 个子区间，其中整数 $t$ 将在之后确定。区间由一组数
+$L=B_t<B_{t-1}<\dots<B_1=R$ 所指定。
+具体地，我们将 $[L,R]$ 划分为：
+\[
+[B_t,B_{t-1}],\ (B_{t-1},B_{t-2}],\ \dots,\ (B_2,B_1].
+\]
+接下来按如下方式得到估计。对每个 $i\in\{1,\dots,t\}$，我们在序列
+$X'=(x_1,\dots,x_W,L)$ 上执行二分查找，找出最小下标 $j_i\in\{1,\dots,W+1\}$
+（对 $1\le i\le t-1$）
+使得 $x_{j_i}\le B_i$，并定义 $j_t=W+1$。
+由此得到一个非递减的下标序列 $(j_1,j_2,\dots,j_t)$，它将集合 $\{1,\dots,W\}$ 划分为若干段
+\[
+J_i=\{j_i,\dots,j_{i+1}-1\},\quad 1\le i\le t-1
+\]
+（当 $j_i=j_{i+1}$ 时该集合为空）。
+随后，对所有满足 $j\in J_i$ 的 $x_j$，我们用 $B_i$ 来进行估计。
+
+现在考虑我们只能访问序列 $X$ 中各元素 $x_j$ 的估计值 $\hat{x}_j\in[L,R]$。
+特别地，我们假设存在一个误差上界序列 $T=(T_1,\dots,T_W)$，使得对每个 $j$ 都有
+$|\hat{x}_j-x_j|\le T_j$。
+为了获得序列 $X$ 的所有条目的简洁近似表示，我们仍可沿用上述思路：在与估计值对应的序列
+$\widehat{X}'=(\hat{x}_1,\dots,\hat{x}_W,L)$ 上，对每个区间端点 $B_i$ 执行标准二分查找的一个变体。
+为完整起见，我们在 \cref{alg:binarysearch} 中给出伪代码。算法以 $\ell=1$、$r=W+1$、$B=B_i$ 以及序列 $\widehat{X}'$ 作为初始化参数。
+%
+\begin{algorithm}[h!]
+    \DontPrintSemicolon
+    \caption{\textsc{BinarySearch}($\widehat{X}',\ell,r,B$)}
+    \label{alg:binarysearch}
+    \SetKwInOut{Input}{input}
+    \SetKwInOut{Output}{output}
+    \Input{估计数组 $\widehat{X}'$，最左与最右下标 $\ell$ 与 $r$，搜索键值 $B$}
+    \Output{下标 $i$}
+    \BlankLine
+    \uIf{$\ell=r$}{\Return $\ell$}
+    \Else{
+        $m=\left\lfloor\frac{\ell+r}{2}\right\rfloor$\;
+        \uIf {\label{alg:binary_m}$\hat x_{m} \le B$}{
+            \Return \textsc{BinarySearch}($\widehat{X}',\ell,m,B$)
+        }
+        \Else{
+            \Return \textsc{BinarySearch}($\widehat{X}',m+1,r,B$)
+        }
+    }
+\end{algorithm}
+%
+我们注意到，由于我们只能访问估计值 $\hat{x}_j$，序列 $\widehat{X}'=(\hat{x}_1,\dots,\hat{x}_W,L)$ 可能并非非增序列。
+此外，我们还注意到：\cref{alg:binarysearch} 总是返回递归结束时（即 $\ell$ 与 $r$ 变为相等时）所达到的下标。
+我们将证明该二分查找方法满足某种单调性性质：即针对各区间端点 $B_i$ 的搜索所得到的下标 $\hat{j}_i$ 按\emph{非递减}顺序排列。
+这一点将在下面的引理中形式化陈述。
+
+\begin{lemma}\label{lem:foundindices}
+设 $a,b\in[L,R]$ 且 $a<b$。令 $\hat j_a$ 与 $\hat j_b$ 分别表示在（可能未排序的）输入序列 $\widehat X'$ 上，以 $B=a$ 与 $B=b$ 运行 \cref{alg:binarysearch} 所返回的两个下标。则有 $\hat j_a \ge \hat j_b$。
+\end{lemma}
+
+\begin{proof}
+作为证明的一个思想实验，同时并行地对 $B=a$ 与 $B=b$ 执行二分查找。
+在二分查找过程中，唯一使用到搜索键 $B$ 的位置是 \cref{alg:binary_m}，即将其与 $\hat x_m$ 进行比较的步骤。
+如果 $\hat{x}_m\le a<b$ 或 $\hat{x}_m>b>a$，则在 \cref{alg:binary_m} 中对谓词 $\hat x_m\le B$ 的判断，对搜索键 $a$ 与 $b$ 的结果相同。
+两次搜索仅会在 $a<\hat{x}_m\le b$ 时表现出差异。
+对于 $a$，算法会继续在区间 $[m+1,r]$ 内搜索，从而保证最终返回的下标 $\hat j_a$ 至少为 $m+1$。
+对于 $b$，将搜索区间设为 $[\ell,m]$ 则保证最终返回的下标 $\hat j_b$ 至多为 $m$。
+因此，无论二分查找过程中遇到何种情况，最终总有 $\hat j_a\ge \hat j_b$。
+\end{proof}
+
+我们可以将上述引理直接应用到各个 $B_i$ 上，从而得到如下推论。
+\begin{corollary}\label{cor:index-order}
+对 $i\in\{1,\dots,t-1\}$，令 $\hat j_i$ 表示在（可能未排序的）输入序列 $\widehat X'$ 上，以 $B=B_i$ 运行 \cref{alg:binarysearch} 所返回的下标，并令 $\hat j_t=W+1$。
+则有
+$\hat j_1\le \hat j_2\le \dots \le \hat j_t$。
+\end{corollary}
+
+根据上述推论，我们的计划是：只需对各个区间端点 $B_i$ 进行搜索，并将相应得到的下标记为 $\hat j_i$，同时始终设定 $\hat j_t=W+1$。如果我们随后以参数 $B=\hat x_j$ 调用 \cref{alg:binarysearch}，并且该 $\hat x_j$ 满足 $B_{i+1}\le \hat x_j \le B_i$，令 $i^*$ 为二分查找过程返回的下标，则由 \Cref{lem:foundindices} 可知
+$\hat j_i \le i^* \le \hat j_{i+1}$。
+因此，看起来我们可以直接用 $B_i$ 来估计 $\hat x_j$，此时二分查找带来的误差为 $T_j$ 加上 $B_i-B_{i+1}$。
+然而，我们可能会遇到这样的情况：若干个连续的 $\hat j_i$ 值被映射到同一个值，此时上述方法是否仍然有效并不显然。
+
+与含误差的二分查找情形类似，我们可以定义
+$\hat J_i=\{\hat j_i,\dots,\hat j_{i+1}-1\},\ 1\le i\le t-1$。
+这保证了集合 $\hat J_i$ 构成对 $\{1,\dots,W\}$ 的一个划分；但如果许多 $\hat j_i$ 被映射到同一数值，仍可能导致较大的误差。下文将证明这种情况不会发生。
+
+下面我们定义关于 $X$ 与 $T$ 的（w.r.t.）\emph{有效离散化（valid discretization）}：它是将 $[L,R]$ 划分为若干区间的一种方式，并要求对每个 $x_i$，包含 $x_i$ 的区间所对应的误差至多为相邻区间长度的最小值。
+
+\begin{definition}
+设 $X=(x_1,\dots,x_W)$ 为一个非增序列，且对所有 $j\in\{1,\dots,W\}$ 有 $x_j\in[L,R]$，
+并令 $T=(T_1,\dots,T_W)$ 为一列误差上界。
+设 $\widehat X=(\hat x_1,\dots,\hat x_W)$，其中 $\hat x_j\in[L,R]$ 且满足
+$|\hat x_j-x_j|\le T_j$。
+若区间端点序列
+$L=B_t<B_{t-1}<\dots<B_1=R$
+满足：对任意 $j\in\{1,\dots,W\}$ 与任意 $i\in\{1,\dots,t-1\}$，只要 $B_{i+1}\le x_j\le B_i$，就有
+\begin{itemize}
+\item
+当 $i\ge 2$ 时，$T_j< B_{i-1}-B_i$；以及
+\item
+当 $i\le t-2$ 时，$T_j< B_{i+1}-B_{i+2}$，
+\end{itemize}
+则称该端点序列是关于 $X$ 与 $T$ 的 $[L,R]$ 的一个\emph{有效离散化}。
+\end{definition}
+
+直观上，这保证了：当我们用键值 $\hat x_j$ 进行搜索且真实值满足 $B_{i+1}\le x_j\le B_i$ 时，最终得到的下标会落在集合 $\hat J_i$ 或其相邻的集合中。
+
+接下来，对每个 $j\in \hat J_i$，我们将 $x_j$ 的估计量定义为 $\bar x_j=B_i$。
+在下面的引理中，我们形式化上述直觉，并证明若离散化足够细，则 $x_j$ 会落在 $[B_{i+2},\,B_{i-1}]$ 之间，从而 $\bar x_j$ 会与 $x_j$ 足够接近。
+
+\begin{lemma}\label{lem:bound_of_xj}
+设 $X=(x_1,\dots,x_W)$ 为一个非增序列，且对所有 $j\in\{1,\dots,W\}$ 有 $x_j\in[L,R]$，
+并令 $T=(T_1,\dots,T_W)$ 为误差上界序列。
+设 $\widehat X=(\hat x_1,\dots,\hat x_W)$，其中对任意 $j\in[W]$ 有 $\hat x_j\in[1,n]$ 且
+$|\hat x_j-x_j|\le T_j$。
+设 $L=B_t<\dots<B_1=R$ 为关于 $X$ 与 $T$ 的 $[L,R]$ 的一个有效离散化端点序列。
+令 $\hat j_i$ 表示以搜索键 $B=B_i$ 在 $\widehat X'=(\hat x_1,\dots,\hat x_W,L)$ 上运行 \cref{alg:binarysearch} 所返回的下标，
+并令 $\hat J_i=\{\hat j_i,\dots,\hat j_{i+1}-1\}$，同时定义 $\hat j_t=W+1$。
+则对任意 $1\le i\le t-1$ 以及任意 $j\in \hat J_i$，都有
+\[
+B_{i+2}\le x_j \le B_{i-1},
+\]
+其中定义 $B_0=\infty$ 且 $B_{t+1}=-\infty$。
+\end{lemma}
+
+\begin{proof}
+取任意 $i\in\{1,\dots,t-1\}$。我们将证明：若 $x_j>B_{i-1}$，则 $x_j\notin \hat J_i$；若 $x_j<B_{i+2}$，则 $x_j\notin \hat J_i$。
+这将推出引理结论。
+
+现在定义 $j^*$ 为满足 $x_{j^*}>B_{i-1}$ 的最大下标（若不存在这样的 $x_{j^*}$，则无需证明）。
+由于 $B_i$ 构成一个有效离散化，对任意 $j\le j^*$ 且满足 $B_{i'+1}\le x_j\le B_{i'}$ 的 $i'$，有
+\[
+\hat x_j \ge x_j-T_j \ge B_{i'+1}-T_j > B_{i'+1}-(B_{i'+1}-B_{i'+2})=B_{i'+2}\ge B_i,
+\]
+其中最后一步是因为 $x_j\ge x_{j^*}>B_{i-1}$，从而 $i'+1\le i-1$。
+
+接下来考虑以 $B=B_i$ 调用 \cref{alg:binarysearch}。
+每当我们将某个元素 $\hat x_m$（其中 $m\le j^*$）与 $B=B_i$ 比较时，都有 $\hat x_m>B$，因此递归会在子序列 $\hat x_{m+1},\dots,\hat x_r$ 上继续进行。
+由于 $\hat x_{W+1}=L\le B_i$，这意味着最终返回的下标总满足 $\hat j_i>j^*$，
+因此 $j^*\notin \hat J_i$。
+
+现在考虑满足 $x_{j^*}<B_{i+2}$ 的最小下标 $j^*$（同样地，若不存在这样的 $x_{j^*}$，则无需证明）。
+由于 $B_i$ 构成有效离散化，对任意 $j\ge j^*$ 且满足 $B_{i'+1}\le x_j\le B_{i'}$ 的 $i'$，有
+\[
+\hat x_j \le x_j+T_j \le B_{i'}+T_j < B_{i'}+(B_{i'-1}-B_{i'})=B_{i'-1}\le B_{i+1},
+\]
+其中最后一步是因为 $x_j\le x_{j^*}<B_{i+2}$，从而 $i'\ge i+2$。
+
+接下来考虑以 $B=B_{i+1}$ 调用 \cref{alg:binarysearch}。
+每当我们将某个元素 $\hat x_m$（其中 $m\ge j^*$）与 $B=B_{i+1}$ 比较时，都有 $\hat x_m\le B$，
+因此递归会在子序列 $\hat x_\ell,\dots,\hat x_m$ 上继续进行。这推出 $j_{i+1}\le j^*$。
+
+结合两种情况，我们得到：不存在 $j\in \hat J_i$ 使得 $x_j>B_{i-1}$ 或 $x_j<B_{i+2}$。
+因此引理得证。
+\end{proof}
+
+\section{本章小结}
+本章建立了本文的通用近似框架。首先，本文证明了无论在距离情形还是相似度情形下，单链接聚类的总代价都可以表示为若干子图中连通分量数量的函数，从而将原本依赖生成树全局结构的问题归约为一系列更适合亚线性处理的图连通性估计问题。随后，针对“需要在许多阈值上重复估计”这一瓶颈，本文提出了适用于带噪单调序列的离散化与二分查找策略，并证明了其能够在保持整体误差可控的同时，仅通过少量代表性查询恢复整段信息。
+
+上述归约方法与二分加速策略共同构成了本文后续算法的核心框架。由于距离与相似度两种场景在边权含义、子图构造方式以及误差控制重点上均存在本质差异，接下来的两章将分别对该框架进行具体实例化，并给出严格的查询复杂度与近似比分析。

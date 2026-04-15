@@ -1,0 +1,329 @@
+% !TeX root = ../main.tex
+
+\chapter{更多实验结果}\label{ch:appendix-experiments}
+\section{距离图上的实验}
+对于道路网络数据集，\cref{fig:appratio-dist-road1}、\cref{fig:appratio-dist-road2} 与 \cref{fig:appratio-dist-road3} 汇报了在这些数据集上估计聚类代价 $\cost(G)$ 的近似比；
+\cref{fig:profile-dist-road1}、\cref{fig:profile-dist-road2} 与 \cref{fig:profile-dist-road3} 则在不同采样规模 $r$ 的取值下，对精确轮廓值与估计轮廓值进行了对比。
+此外，\cref{fig:appratio-profile-dist-loc} 给出了在定位类数据集上同时估计 $\cost(G)$ 与轮廓（profile）的近似比。
+%
+\begin{figure}
+     \centering
+     \begin{subfigure}[b]{0.32\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{img/ratio/r_ratio_error_bar_luxembourg_osm.png}
+         \caption{卢森堡}
+     \end{subfigure}
+     \hfill
+     \begin{subfigure}[b]{0.32\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{img/ratio/r_ratio_error_bar_belgium_osm.png}
+         \caption{比利时}
+     \end{subfigure}
+     \hfill
+     \begin{subfigure}[b]{0.32\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{img/ratio/r_ratio_error_bar_netherlands_osm.png}
+         \caption{荷兰}
+     \end{subfigure}
+    \caption{距离图上的近似比：道路网络}
+    \label{fig:appratio-dist-road1}
+\end{figure}
+
+\begin{figure}
+     \centering
+     \begin{subfigure}[b]{0.32\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{img/ratio/r_ratio_error_bar_italy_osm.png}
+         \caption{意大利}
+     \end{subfigure}
+     \hfill
+     \begin{subfigure}[b]{0.32\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{img/ratio/r_ratio_error_bar_great-britain_osm.png}
+         \caption{英国}
+     \end{subfigure}
+     \hfill
+     \begin{subfigure}[b]{0.32\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{img/ratio/r_ratio_error_bar_germany_osm.png}
+         \caption{德国}
+     \end{subfigure}
+    \caption{距离图上的近似比：道路网络}
+    \label{fig:appratio-dist-road2}
+\end{figure}
+
+\begin{figure}
+     \centering
+     \begin{subfigure}[b]{0.32\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{img/ratio/r_ratio_error_bar_asia_osm.png}
+         \caption{亚洲}
+     \end{subfigure}
+     \hfill
+     \begin{subfigure}[b]{0.32\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{img/ratio/r_ratio_error_bar_USA-road-d.USA.gr.png}
+         \caption{美国}
+     \end{subfigure}
+     \hfill
+     \begin{subfigure}[b]{0.32\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{img/ratio/r_ratio_error_bar_europe_osm.png}
+         \caption{欧洲}
+     \end{subfigure}
+    \caption{距离图上的近似比：道路网络}
+    \label{fig:appratio-dist-road3}
+\end{figure}
+
+\begin{figure}
+     \centering
+     \begin{subfigure}[b]{0.24\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{img/ratio/r_ratio_error_bar_loc-brightkite.png}
+         \caption{Brightkite 的准确率}
+     \end{subfigure}
+     \hfill
+     \begin{subfigure}[b]{0.24\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{img/ratio/r_ratio_error_bar_loc-gowalla.png}
+         \caption{Gowalla 的准确率}
+     \end{subfigure}
+     \hfill
+     \begin{subfigure}[b]{0.24\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{img/profile/single_profile_Brightkite.png}
+         \caption{Brightkite 的轮廓}
+     \end{subfigure}
+     \hfill
+     \begin{subfigure}[b]{0.24\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{img/profile/single_profile_Gowalla.png}
+         \caption{Gowalla 的轮廓}
+     \end{subfigure}
+    \caption{定位类距离图数据集上的近似比与轮廓}
+    \label{fig:appratio-profile-dist-loc}
+\end{figure}
+
+%
+\begin{figure}
+     \centering
+     \begin{subfigure}[b]{0.32\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{img/profile/single_profile_Luxembourg.png}
+         \caption{卢森堡}
+     \end{subfigure}
+     \hfill
+     \begin{subfigure}[b]{0.32\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{img/profile/single_profile_Belgium.png}
+         \caption{比利时}
+     \end{subfigure}
+     \hfill
+     \begin{subfigure}[b]{0.32\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{img/profile/single_profile_Netherlands.png}
+         \caption{荷兰}
+     \end{subfigure}
+    \caption{道路网络（距离情形）的轮廓}
+    \label{fig:profile-dist-road1}
+\end{figure}
+
+\begin{figure}
+     \centering
+     \begin{subfigure}[b]{0.32\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{img/profile/single_profile_Italy.png}
+         \caption{意大利}
+     \end{subfigure}
+     \hfill
+     \begin{subfigure}[b]{0.32\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{img/profile/single_profile_Great Britain.png}
+         \caption{英国}
+     \end{subfigure}
+     \hfill
+     \begin{subfigure}[b]{0.32\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{img/profile/single_profile_Germany.png}
+         \caption{德国}
+     \end{subfigure}
+    \caption{道路网络（距离情形）的轮廓}
+    \label{fig:profile-dist-road2}
+\end{figure}
+
+\begin{figure}
+     \centering
+     \begin{subfigure}[b]{0.32\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{img/profile/single_profile_Asia.png}
+         \caption{亚洲}
+     \end{subfigure}
+     \hfill
+     \begin{subfigure}[b]{0.32\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{img/profile/single_profile_USA.png}
+         \caption{美国}
+     \end{subfigure}
+     \hfill
+     \begin{subfigure}[b]{0.32\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{img/profile/single_profile_Europe.png}
+         \caption{欧洲}
+     \end{subfigure}
+    \caption{道路网络（距离情形）的轮廓}
+    \label{fig:profile-dist-road3}
+\end{figure}
+
+\section{相似图上的实验}
+在设置参数时，本文选择比理论建议更小的常数，因为真实世界数据集往往在更温和的设置下也能取得良好表现；在实践中，也可以对多次运行的结果取平均以降低方差，从而放宽对单次运行精度保证的需求。
+具体而言，在 \cref{alg:appcost_sim} 中，本文需要估计两类数值：使用 \cref{alg:appncc} 来估计 $\hat{c}_j$，
+并使用 \cref{alg:appncc_sim} 来估计 $\overline{D}_j=n-\bar{c}_j$。这两个算法使用不同的样本量 $r$。对于前者，本文将 $r$ 设为代码的输入采样规模。
+对于后者，本文使用更大的样本量 $r'$。从理论上，$r=O(\frac{1}{\varepsilon^2})$ 且
+$r'=\frac{W}{\varepsilon^2}$，因此 $r'=O(r\cdot W)$。在实践中，本文设 $r'=\max\{r\cdot W/\log n,r\}$。
+将 $r\cdot W$ 除以 $\log n$ 用于平衡两个算法的运行时间，
+并且总体区间数至多为 $O(\log n)$。
+对于区间的设置，由于 $r=O(\frac{1}{\varepsilon^2})$，本文令 $\varepsilon=\frac{1}{\sqrt{r}}$，并按 \cref{def:interval_similarity} 定义区间取值。
+%
+\begin{figure}[h]
+     \centering
+     \begin{subfigure}[b]{0.32\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{img/ratio/r_ratio_error_bar_Spotify_truncate.png}
+         \caption{Spotify}
+     \end{subfigure}
+     \hfill
+     \begin{subfigure}[b]{0.32\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{img/ratio/r_ratio_error_bar_coauth-MAG-History_largestCC.png}
+         \caption{History}
+     \end{subfigure}
+     \hfill
+     \begin{subfigure}[b]{0.32\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{img/ratio/r_ratio_error_bar_coauth-Business_largestCC.png}
+         \caption{Business}
+     \end{subfigure}
+    \caption{相似图中的近似比}
+    \label{fig:appratio-sim1}
+\end{figure}
+\begin{figure}[h]
+     \centering
+     \begin{subfigure}[b]{0.32\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{img/ratio/r_ratio_error_bar_coauth-MAG-cat-edge-10_largestCC.png}
+         \caption{CS (MAG)}
+     \end{subfigure}
+     \hfill
+     \begin{subfigure}[b]{0.32\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{img/ratio/r_ratio_error_bar_coauth-MAG-Geology_largestCC.png}
+         \caption{Geology}
+     \end{subfigure}
+     \hfill
+     \begin{subfigure}[b]{0.32\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{img/ratio/r_ratio_error_bar_coauth-DBLP_largestCC.png}
+         \caption{CS (DBLP)}
+     \end{subfigure}
+    \caption{相似图中的近似比}
+    \label{fig:appratio-sim2}
+\end{figure}
+\cref{fig:appratio-sim1} 和 \cref{fig:appratio-sim2} 展示了对聚类代价 $\cost^{(s)}(G)$ 的估计近似比。更大的样本量 $r$ 会带来更好的平均近似比和更小的偏差：随着 $r$ 增加，$r'$ 也随之增加，从而改进对每个 $\hat{c}_j$ 和 $\widehat{D}_m$ 的估计；此外，由于 $\varepsilon$ 与 $r$ 绑定，区间会更细，从而提高对 $1\leq j\leq W$ 的 $c_j$ 和 $D_j$ 的估计精度。
+%
+\begin{figure}[h]
+     \centering
+     \begin{subfigure}[b]{0.32\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{img/profile/single_profile_Spotify.png}
+         \caption{Spotify}
+     \end{subfigure}
+     \hfill
+     \begin{subfigure}[b]{0.32\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{img/profile/single_profile_History.png}
+         \caption{History}
+     \end{subfigure}
+     \hfill
+     \begin{subfigure}[b]{0.32\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{img/profile/single_profile_Business.png}
+         \caption{Business}
+     \end{subfigure}
+    \caption{相似图的 profile}
+    \label{fig:profile-sim1}
+\end{figure}
+\begin{figure}[h]
+     \centering
+     \begin{subfigure}[b]{0.32\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{img/profile/single_profile_CS.png}
+         \caption{CS (MAG)}
+     \end{subfigure}
+     \hfill
+     \begin{subfigure}[b]{0.32\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{img/profile/single_profile_Geology.png}
+         \caption{Geology}
+     \end{subfigure}
+     \hfill
+     \begin{subfigure}[b]{0.32\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{img/profile/single_profile_DBLP.png}
+         \caption{CS (DBLP)}
+     \end{subfigure}
+    \caption{相似图的 profile}
+    \label{fig:profile-sim2}
+\end{figure}
+本文还为相似数据集计算了 profile，如 \cref{fig:profile-sim1} 和 \cref{fig:profile-sim2} 所示；结果表明本文算法能够准确估计 profile。
+\cref{fig:normalized-profile-sim} 给出了相似数据集的归一化 profile：Spotify 的曲线与合著图显著不同，说明 profile 方法能够区分不同类型的图。更高的曲线表示更强的“协作”；例如，Spotify 数据集表现出歌曲之间更多的“协作”。
+需要注意的是，\textit{Computer Science} 和 \textit{DBLP} 都是计算机科学领域的合著图，但 \textit{DBLP} 更为完整，因此揭示了更多结构，包括作者之间更强的协作。
+% \begin{figure}[h!]
+%      \centering
+%      \begin{subfigure}[b]{0.32\textwidth}
+%          \centering
+%          \includegraphics[width=\textwidth]{img/ratio/r_ratio_error_bar_zoomin_Geology.png}
+%          \caption{放大 y 轴}
+%          \label{fig:similarity-bias-phenomynon}
+%      \end{subfigure}
+%      \hfill
+%      \begin{subfigure}[b]{0.32\textwidth}
+%          \centering
+%          \includegraphics[width=\textwidth]{img/ratio/r_ratio_error_bar_converged_Geology.png}
+%          \caption{极大的 $r$}
+%          \label{fig:similarity-convergence}
+%      \end{subfigure}
+%      \hfill
+%      \begin{subfigure}[b]{0.32\textwidth}
+%          \centering
+%          \includegraphics[width=\textwidth]{img/ratio/r_ratio_error_bar_thld1_Geology.png}
+%          \caption{令最后一个区间$=[0,1]$}
+%          \label{fig:similarity-bias-remove}
+%      \end{subfigure}
+%     \caption{共引数据集的偏差：以 Geology 为例}
+%     \label{fig:similarity-bias}
+% \end{figure}
+
+% \section{关于算法偏差的讨论}
+% \cref{fig:similarity-bias-phenomynon} 表明，当样本量 $r$ 较小时，近似比一开始会高于 1。
+% 但当 $r$ 变得非常大时，
+% \cref{fig:similarity-convergence} 显示这种偏差会减弱，曲线收敛到 1。
+% 这种现象可能源于相似数据集的一个特征，如 \cref{tbl:last-interval} 所示：
+% 在最后一个区间 $[0,\frac{\varepsilon n}{W}]$ 中，
+% 更多的 $D_i$ 值低于该区间的平均值。
+% 因此，当 $r$ 较小时，最后一个区间过于稀疏，
+% 其中的 $D_i$ 值会被系统性地高估，从而产生所观察到的偏差。
+% 将最后一个区间设为更小的范围 $[0,1]$ 可以消除该效应，如 \cref{fig:similarity-bias-remove} 所示：平均近似比集中在 1 附近，并在两侧都有偏离，这意味着一些实验会低估代价，而另一些则会高估代价。
+% \begin{table}[h]
+% \caption{最后一个区间中 $D_i$ 的分布}
+% \label{tbl:last-interval}
+% \centering
+% \begin{tabular}{llll}
+% \hline
+% dataset & W   & \#$c_j<\frac{\varepsilon n}{W}$ & \#$c_j<\frac{\varepsilon n}{W}/2$ \\
+% \hline
+% History & 606 & 430                     & 329                       \\
+% Geology & 192 & 133                     & 119                       \\
+% CS (MAG)     & 36  & 22                      & 19\\
+% \hline         
+% \end{tabular}
+% \end{table}

@@ -1,0 +1,215 @@
+% !TeX root = ../main.tex
+
+\chapter{实验评估}\label{ch:experiments}
+
+\section{实验简介}
+为评估本文算法在真实世界数据上的有效性，实验部分围绕以下四个问题展开：
+\begin{enumerate}
+    \item 本文提出的代价函数 $\cost_k$ 与轮廓向量是否能够真实反映数据中的簇数与层次结构；
+    \item 在距离情形与相似度情形下，本文算法对总代价 $\cost(G)$ 与 $\cost^{(s)}(G)$ 的近似精度如何；
+    \item 与精确计算最小/最大生成树的基线方法相比，本文算法在大规模图上能否获得可观的时间收益；
+    \item 当进一步估计整个轮廓向量时，所得简洁表示在整体误差上是否可控。
+\end{enumerate}
+
+为回答上述问题，本文在多类真实世界图数据上开展实验，数据类型涵盖道路网络、带地理位置的社交网络、合著网络以及音乐共同收听网络。所有实验均使用 C++ 实现，运行环境为 Intel(R) Xeon(R) Platinum 8358 Processor @ 2.60 GHZ，内存 504 GB。作为精确基线，本文采用基于 C++ boost 库 \citep{boost} 实现的 Kruskal 最小/最大生成树算法。\footnote{源代码地址：https://anonymous.4open.science/r/sublinear-clustering}
+
+在评价指标方面，本文主要考察以下三类量：其一是总代价近似比，即算法输出与精确值之比；其二是运行时间及相对于基线方法的加速比；其三是轮廓向量的累积误差 $\sum_{k=1}^{n}|\widehat{\cost}_k-\cost_k|$ 相对于总代价的比例，用以衡量简洁表示对整体层次结构的保真程度。
+
+\paragraph{数据集预处理}
+在本文关于图连通性的假设下，实验中对数据集进行预处理，提取最大连通分量作为算法输入。
+预处理后数据集的信息见 \cref{tbl:dataset}。
+对于距离情形下的数据集（基于定位的数据集与道路网络），本文将相邻两个顶点间的距离作为边权。
+对于相似度情形下的数据集（Spotify 共同收听图与共同引用图），本文将两名作者的合作次数（或两首歌被共同收听的次数）作为相邻顶点间边的权重。
+
+\begin{table}[h]
+\caption{使用的全部数据集：距离情形中包含不同国家的道路网络，以及带位置信息的好友网络（loc-brightkite/gowalla）；
+相似度情形中包含不同研究领域的合著数据集，以及音乐应用 Spotify 的共同收听数据集。
+表中列出的每个数据集均已从原始图中提取最大连通分量。
+参数 $n$、$m$ 与 $W$ 分别表示这些预处理后图中的顶点数、边数与最大权值。}
+\label{tbl:dataset}
+\centering
+\begin{tabular}{|llll|}
+\hline
+数据集名称  & $n$          & $m$             & $W$  \\
+\hline
+\multicolumn{4}{|c|}{距离情形数据集} \\
+\hline
+Location-Brightkite \citep{cho2011friendship}
+& 49,011 & 386,716 & 19,985 \\
+Location-Gowalla \citep{cho2011friendship}
+& 96,953 & 910,052 & 19,883 \\
+Luxembourg road network \citep{10thDIMACS}
+& 114,599 & 119,666 & 2,065 \\
+Belgium road network \citep{10thDIMACS}
+& 1,441,295 & 1,549,970 & 6,408 \\
+Netherland road network \citep{10thDIMACS}
+& 2,216,688 & 2,441,238 & 7,027 \\
+Italy road network \citep{10thDIMACS}
+& 6,686,493 & 7,013,978 & 9,719 \\
+Great-Britain road network \citep{10thDIMACS}
+& 7,733,822 & 8,156,517 & 10,520 \\
+Germany road network \citep{10thDIMACS}
+& 11,548,845 & 12,369,181 & 15,337 \\
+Asia road network \citep{10thDIMACS}
+& 11,950,757 & 12,711,603 & 87,377 \\
+USA road network \citep{9thDIMACS}
+& 23,947,347 & 58,333,344 & 24,394 \\
+Europe road network \citep{10thDIMACS}
+& 50,912,018 & 54,054,660 & 368,855 \\
+\hline
+\multicolumn{4}{|c|}{相似度情形数据集} \\
+\hline
+Co-authorship Business \citep{Benson-2018-sos,Benson-2018-simplicial,Sinha-2015-MAG}
+& 40,383 & 59,513 & 63 \\
+Co-authorship CS (MAG) \citep{Amburg-2020-categorical,Sinha-2015-MAG}
+& 59,709 & 415,430 & 36 \\
+Co-authorship History \citep{Benson-2018-simplicial,Sinha-2015-MAG}
+& 219,435 & 1,614,992 & 606 \\
+Co-authorship Geology \citep{Benson-2018-simplicial,Sinha-2015-MAG}
+& 898,648 & 9,782,224 & 192 \\
+Co-authorship CS (DBLP) \citep{Benson-2018-simplicial}
+& 1,431,475 & 7,886,713 & 121 \\
+Co-listen Spotify \citep{Kumar-2020-top-weighted}
+& 3,061,417 & 85,467,545 & 99,536 \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{对算法实现的修改}
+在理论部分，本文假设平均度数 $d$ 已知，并将 $d^{(G)}$ 设为 $d\cdot\Gamma$ 作为阈值度数。为使算法能够适用于平均度数未知的场景，并提高本文算法的通用性，本文在实验中采样 $\Gamma$ 个顶点，并令 $d^{(G)}$ 为这些采样顶点中的最大度数，做法与 \citep{chazelle2005approximating} 类似。
+
+在参数选择上，我们采用了与理论分析不同的常数。其原因在于，理论分析面向最坏情形，强调对单次运行性能的严格保证；而在真实数据上，使用较小的常数往往已经能够得到较好的效果，同时还可以通过多次运行后取平均来进一步降低方差，因此没有必要对每次运行都采用过于保守的设置。
+
+在实现中，算法接收采样规模参数 $r$，并据此设定 $\Gamma$：$\Gamma=1\cdot k\sqrt{\frac{r}{k}}=\sqrt{rk}$。这是因为 $r=O(k/\varepsilon^2)$ 且 $\Gamma=O(k/\varepsilon)$，其中 $k$ 的取值依不同的测量设定而变化。
+为评估算法的鲁棒性，本文进行了 30 次实验，并用标准误差衡量这些实验结果的偏差：
+$std\_err = \sqrt{\frac{\sum_{i=1}^{30} \abs{x_i - avg}^2}{30}}$，其中 $x_i$ 为算法输出的 $\cost(G)$ 估计值。
+
+\section{代价函数的有效性验证}
+
+\begin{figure*}[!htbp]
+    \centering
+    \includegraphics[width=.8\textwidth]{img/validation/combined_detect_k.png}
+    \caption{$\cost_k$ 揭示最优聚类簇数 $k$}
+    \label{fig:validate_k}
+\end{figure*}
+\begin{figure*}[!htbp]
+    \centering
+    \includegraphics[width=.8\textwidth]{img/validation/combined_detect_hierarchy.png}
+    \caption{$\cost_k$ 反映层次结构}
+    \label{fig:validate_hierarchy}
+\end{figure*}
+
+为评估所提出 $\cost_k$ 指标的有效性，本文在多种合成数据集与真实数据集上对其行为进行可视化展示（\cref{fig:validate_k,fig:validate_hierarchy}）。
+由于 $\cost_k = \sum_{i=1}^{n-k} w_i$ 是 MST 中最小的 $n-k$ 条边权之和，因此 $\increment \cost_k=w_{n-k}$，它表示将 $k+1$ 个簇合并为 $k$ 个簇所需付出的最小代价。$\cost_k$ 与 $\increment \cost_k$ 两条曲线都能有效反映数据集的层次结构特征。
+
+具体而言，可以观察到所提出的 SLC 指标主要有两方面用途：
+\begin{enumerate}
+    \item \textbf{确定聚类簇数。} 对于簇间分离良好的数据集（\cref{fig:validate_k}），$\cost_k$ 曲线（以及 $\increment \cost_k$ 曲线）上的拐点与真实簇数高度一致。当出现显著间隔并满足 $\increment \cost_k \gg \increment \cost_{k+1}$ 时，表明最优簇数为 $k+1$，因为继续合并将需要付出很大的代价。
+    \item \textbf{刻画层次结构。} 对于具有层次结构的数据集（\cref{fig:validate_hierarchy}），$\increment \cost_k$ 能在多个尺度上揭示数据点的层次关系。$\increment \cost_k$ 曲线中的多个明显拐点对应于层次结构不同层级上子簇的合并过程，为理解不同粒度下的数据组织方式提供了直观的可视化启发式方法。
+\end{enumerate}
+
+此外，由于本文算法能够在亚线性时间内高效估计 $\cost_k$ 关于 $k$ 的曲线，这些可视化结果为在大规模数据中识别有意义的聚类范围提供了一种实用且可扩展的方法。
+
+
+\section{距离情形性能评估}
+本文首先在距离图上评估聚类总代价估计与轮廓向量估计的效果。总体来看，随着采样规模参数 $r$ 增大，本文算法在各类距离数据集上的近似比逐步逼近 1，且标准误差同步减小。这表明算法的主要误差确实来自采样方差，而非系统性的结构偏差。对于规模较大的道路网络，本文方法通常能够在保持较好近似质量的同时显著快于精确计算；而在规模较小的图上，由于基线算法本身已经足够高效，亚线性方法的时间优势未必明显。
+
+从轮廓向量的角度看，不同距离数据集表现出清晰的结构差异。道路网络的轮廓曲线通常更为平滑，这反映了地理道路图中逐步扩张式的连通结构；而带位置信息的社交网络则常出现更明显的转折点，对应于局部社交簇与跨区域连接之间的差异。这说明，本文提出的轮廓向量不仅是一个理论上的层次结构摘要，也具有实际的数据分析解释能力。
+
+\section{相似度情形性能评估}
+本文进一步在相似度图上评估算法表现。与距离情形相比，相似度图通常具有更不均衡的权重分布：少量高权边往往决定了层次结构最前面几层的合并，因此在小样本情形下更容易出现轻微偏高的估计现象。不过，实验表明，随着 $r$ 增大，这种偏差会逐渐减弱，说明前述理论分析中对高阈值区域进行更细粒度处理是必要且有效的。
+
+从不同数据集的对比来看，Spotify 共同收听图与各类合著图在归一化轮廓向量上呈现出明显不同的形状，这表明二者的相似连接模式存在本质差异。合著图更容易呈现领域内部逐步凝聚的结构，而 Spotify 数据则表现出更强的高权连接集中性。这些现象进一步说明，本文在相似度情形下定义的轮廓向量能够揭示不同类型相似网络的组织方式。
+
+\paragraph{实验结果}
+
+\begin{figure*}[!ht]
+     \centering
+     \begin{subfigure}[T]{0.32\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{img/ratio/r_ratio_error_bar_combined.png}
+        \caption{距离数据集（Gowalla、Italy）与相似度数据集（Spotify、History）上的近似比}
+        \label{fig:appratio}
+     \end{subfigure}
+     \hfill
+     \begin{subfigure}[T]{0.32\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{img/profile/estimated_combined_profile_distance.png}
+         \caption{距离数据集的轮廓向量}
+         \label{fig:normalized-profile-dist}
+     \end{subfigure}
+     \hfill
+     \begin{subfigure}[T]{0.32\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{img/profile/estimated_combined_profile_similarity.png}
+         \caption{相似度数据集的轮廓向量}
+         \label{fig:normalized-profile-sim}
+     \end{subfigure}
+    \caption{近似比与归一化轮廓向量}
+    \label{fig:performance}
+\end{figure*}
+
+
+\begin{figure*}[!htbp]
+     \centering
+     \begin{subfigure}[b]{0.32\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{img/speedup/r_speed_up_combined_dist_log10.png}
+         \caption{距离情形，$r=100$}
+     \end{subfigure}
+     \hfill
+     \begin{subfigure}[b]{0.32\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{img/speedup/r_list_combined_speed_up_italy.png}
+         %
+         \caption{Italy 数据集上的加速比，不同 $r$ 取值}
+     \end{subfigure}
+     \hfill
+     \begin{subfigure}[b]{0.32\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{img/speedup/r_speed_up_combined_sim.png}
+         %
+         \caption{相似度情形，$r=100$}
+     \end{subfigure}
+    \caption{各数据集上的加速比}
+    \label{fig:speedup}
+\end{figure*}
+
+\cref{fig:appratio} 展示了本文算法在距离数据集与相似度数据集上估计聚类总代价 $\cost(G)$ 与 $\cost^{(s)}(G)$ 的近似精度。即使在 $r$ 较小时，算法也已经表现出较好的近似比；随着 $r$ 增大，近似精度进一步提升，这是因为区间划分更细、样本量也更大。受篇幅限制，其余实验结果放在附录中。
+
+从图中还可以看到，当 $r$ 较小时，近似比曲线往往从略大于 $1.0$ 的位置起始。这种偏差很可能源于采样顶点数较少时，算法忽略了部分较大的连通分量。不过，实验结果也表明，该偏差会随着 $r$ 的增大而逐步减弱。
+
+如 \cref{fig:speedup} 所示，在大多数数据集上，本文算法的运行时间都优于基线 Kruskal 生成树算法。需要指出的是，当数据集的顶点数与边数都相对较小时，直接运行 Kruskal 算法计算 $\cost(G)$ 往往更加合适。因此，Brightkite、Gowalla 与 Luxembourg 上的加速比相对较低，其主要原因就在于这些数据集本身规模较小。
+此外，Spotify 的 $W$ 值较大，而本文算法的运行时间与 $W$ 线性相关，因此在该数据集上直接运行 MST 算法反而更高效。
+
+\begin{table}
+\caption{轮廓误差累积量相对于总聚类代价的比例，
+${\sum_{k=1}^{n}|\widehat{\cost}_k-\cost_k|}/{\cost(G)}$}
+\label{tbl:sum_profile_error_over_costG}
+\centering
+\begin{tabular}{l|llll}
+\hline
+r     & Gowalla & Italy & History & Geology \\
+\hline
+100   & 0.578   & 0.230 & 0.054   & 0.023   \\
+1000  & 0.123   & 0.067 & 0.009   & 0.005   \\
+10000 & 0.033   & 0.024 & 0.003   & 0.003   \\
+20000 & 0.023   & 0.017 & 0.001   & 0.002  \\
+\hline
+\end{tabular}
+\end{table}
+
+\cref{fig:normalized-profile-dist} 与 \cref{fig:normalized-profile-sim} 展示了层次聚类结构。
+本文对轮廓向量进行了归一化：聚类规模与代价分别取其比例，即
+$\frac{k}{\max\{1,\dots,n\}}=\frac{k}{n}$ 以及
+$\frac{\cost_k}{\max\{\cost_1,\dots,\cost_n\}}=\frac{\cost_k}{\cost(\MST)}$。
+如图所示，不同国家的道路网络表现出不同的结构特征，尤其是亚洲与其他国家之间的差异更为显著；道路网络与基于定位的社交网络之间也存在明显区别。
+此外，不同研究领域的合著图在结构上同样并不相同，而 Spotify 数据与这些合著图相比差异更为突出。
+$\widehat{\cost}_k$ 的累积近似误差如 \cref{tbl:sum_profile_error_over_costG} 所示，这表明相对于总聚类代价 $\cost(G)$，本文能够以有效且误差有界的方式估计轮廓向量。
+更多实验细节请参见 \xref{ch:appendix-experiments}。
+
+
+\section{本章小结}
+本章从代价函数有效性、总代价近似、运行时间加速以及轮廓向量误差四个方面，对本文提出的亚线性算法进行了系统实验评估。结果表明：第一，$\cost_k$ 及其增量能够较好揭示数据中的簇数信息与层次结构；第二，随着采样规模增加，本文算法在距离与相似度两类数据上的近似比均稳定逼近精确值；第三，在大规模图上，本文方法通常能够相对于精确生成树算法获得显著的时间优势；第四，本文构造的简洁表示可以在较小的整体误差下恢复轮廓向量，从而为层次结构分析提供可扩展的工具。
+
+综合来看，实验结果与理论分析是相一致的：本文方法不仅在复杂度上具有优势，而且在真实数据上也表现出良好的实用性与解释能力。更多分数据集的实验图表以及对偏差现象的进一步分析见附录 \xref{ch:appendix-experiments}。

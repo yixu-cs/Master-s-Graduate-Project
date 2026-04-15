@@ -1,0 +1,52 @@
+% !TeX root = main.tex
+% !TeX encoding = UTF-8
+% !TeX program = xelatex
+% !TeX spellcheck = en_US
+
+\documentclass[degree=master,degree-type=academic,fontset=fandol]{ustcthesis}
+% degree      = doctor | master | bachelor
+% degree-type = academic | professional | engineering
+% language    = chinese | english
+% fontset     = windows | mac | ubuntu | fandol
+
+% 加载宏包、全部的配置
+\input{ustcsetup}
+
+\begin{document}
+
+\maketitle
+\copyrightpage
+
+\frontmatter
+\include{chapters/innovations}  % 博士学位论文的创新性说明
+\include{chapters/0_abstract}
+\tableofcontents
+% \listoffigures
+% \listoftables
+\listoffiguresandtables
+% \include{chapters/notation}
+
+\mainmatter
+\allowdisplaybreaks
+\include{chapters/1_intro}
+\include{chapters/2_preliminaries}
+\include{chapters/3_objectives}
+\include{chapters/4_sublinear_tools}
+\include{chapters/5_distance}
+\include{chapters/6_similarity}
+\include{chapters/7_experiment}
+\include{chapters/8_conclusion}
+
+\bibliography{bib/ustc}  % 参考文献使用 BibTeX 编译
+% \printbibliography       % 参考文献使用 BibLaTeX 编译
+
+\appendix
+\include{chapters/9_extend_d_noninteger}
+\include{chapters/10_metric}
+\include{chapters/11_experiments}
+
+\backmatter
+\include{chapters/acknowledgements}
+\include{chapters/achievements}
+
+\end{document}

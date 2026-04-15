@@ -1,0 +1,170 @@
+% !TeX root = ./main.tex
+
+\ustcsetup{
+  title                = {估算单链接聚类代价的\\亚线性时间算法},
+  title*               = {Sublinear Algorithms for Estimating Single-Linkage Clustering Costs},
+  author               = {徐怡},
+  author*              = {Yi Xu},
+  speciality           = {计算机科学与技术学院},
+  speciality*          = {Computer Science and Technology},
+  supervisor           = {彭攀~特任教授},
+  supervisor*          = {Professor Pan Peng},
+  % practice-supervisor  = {XXX~教授, XXX~教授},  % 专业/工程学位的实践导师
+  % practice-supervisor* = {Prof. XXX, Prof. XXX},
+  % date                 = {2017-05-01},  % 完成时间，默认为今日
+  % department           = {数学科学学院},  % 院系，本科生需要填写
+  % student-id           = {PB11001000},  % 学号，本科生需要填写
+  % secret-level         = {秘密},     % 绝密|机密|秘密|控阅，注释本行则公开
+  % secret-level*        = {Secret},  % Top secret | Highly secret | Secret
+  % secret-year          = {10},      % 保密/控阅期限
+  % reviewer             = true,      % 声明页显示“评审专家签名”
+  %
+  % 字体设置：当前编译环境缺少完整 Noto/Windows 字体，改用 TeX Live 自带的 Fandol 字体集以保证稳定编译
+  fontset              = fandol,
+  % 数学字体
+  % math-style           = GB,  % 可选：GB, TeX, ISO
+  math-font            = lm,  % 可选：stix, xits, libertinus, newcm, lm
+}
+
+
+% 加载宏包
+
+% 定理类环境宏包
+\usepackage{amsthm}
+
+% 插图
+\usepackage{graphicx}
+\usepackage{subcaption} % 多个并排的子图
+
+% 英文图题、表题
+\usepackage{bicaption}
+
+% 三线表
+\usepackage{booktabs}
+
+% 表注
+\usepackage{threeparttable}
+
+% 跨页表格
+\usepackage{longtable}
+
+% 算法
+\usepackage[ruled,linesnumbered]{algorithm2e}
+
+% SI 量和单位
+\usepackage{siunitx}
+
+% 参考文献使用 BibTeX + natbib 宏包
+% 顺序编码制
+\usepackage[sort]{natbib}
+\bibliographystyle{ustcthesis-numerical}
+
+% 著者-出版年制
+% \usepackage{natbib}
+% \bibliographystyle{ustcthesis-authoryear}
+
+% 本科生参考文献的著录格式
+% \usepackage[sort]{natbib}
+% \bibliographystyle{ustcthesis-bachelor}
+
+% 参考文献使用 BibLaTeX 宏包
+% \usepackage[style=ustcthesis-numeric]{biblatex}
+% \usepackage[bibstyle=ustcthesis-numeric,citestyle=ustcthesis-inline]{biblatex}
+% \usepackage[style=ustcthesis-authoryear]{biblatex}
+% \usepackage[style=ustcthesis-bachelor]{biblatex}
+% 声明 BibLaTeX 的数据库
+% \addbibresource{bib/ustc.bib}
+
+% 配置图片的默认目录
+\graphicspath{{figures/}}
+
+% 数学命令
+\makeatletter
+\newcommand\dif{%  % 微分符号
+  \mathop{}\!%
+  \ifustc@math@style@TeX
+    d%
+  \else
+    \mathrm{d}%
+  \fi
+}
+\makeatother
+\newcommand\eu{{\symup{e}}}
+\newcommand\iu{{\symup{i}}}
+\newcommand\nis{\mathrm{nis}}
+
+% 用于写文档的命令
+\DeclareRobustCommand\cs[1]{\texttt{\char`\\#1}}
+\DeclareRobustCommand\env[1]{\texttt{#1}}
+\DeclareRobustCommand\pkg[1]{\textsf{#1}}
+\DeclareRobustCommand\file[1]{\nolinkurl{#1}}
+
+% hyperref 宏包在最后调用
+\usepackage{hyperref}
+% cref
+\usepackage[capitalise,noabbrev]{cleveref}
+\crefname{chapter}{章}{章}
+\Crefname{chapter}{章}{章}
+\crefname{appendix}{附录}{附录}
+\Crefname{appendix}{附录}{附录}
+\crefname{subappendix}{附录}{附录}
+\Crefname{subappendix}{附录}{附录}
+\crefname{section}{节}{节}
+\Crefname{section}{节}{节}
+\crefname{subsection}{小节}{小节}
+\Crefname{subsection}{小节}{小节}
+\newcommand{\xref}[1]{\hyperref[#1]{第~\ref*{#1}~\namecref{#1}}}
+
+
+\crefname{figure}{图}{图}
+\Crefname{figure}{图}{图}
+\crefname{table}{表}{表}
+\Crefname{table}{表}{表}
+\crefname{equation}{式}{式}
+\Crefname{equation}{式}{式}
+\crefname{algorithm}{算法}{算法}
+\Crefname{algorithm}{算法}{算法}
+\crefformat{algorithm}{算法~#2#1#3}
+\crefmultiformat{algorithm}{算法~#2#1#3}{和~#2#1#3}{，#2#1#3}{和~#2#1#3}
+\crefrangeformat{algorithm}{算法~#2#1#3~至~#4#5}
+\crefformat{figure}{图~#2#1#3}
+\crefmultiformat{figure}{图~#2#1#3}{和~#2#1#3}{，#2#1#3}{和~#2#1#3}
+\crefrangeformat{figure}{图~#3#1#4~至~#5#2#6}
+
+% center color box
+\usepackage{tcolorbox}
+\definecolor{offwhite}{rgb}{0.98, 0.98, 0.98}
+% font setting: fake bold and slant
+\xeCJKsetup{AutoFakeBold=true, AutoFakeSlant=true} % 全局也可以
+
+% this will load amsmath, including \abs
+\usepackage{mathtools}
+% newly defined commands
+\newcommand{\MST}{\mathrm{MST}}
+\newcommand{\cost}{\mathrm{cost}}
+\newcommand{\poly}{\mathrm{poly}}
+\newcommand{\junk}[1]{}
+\newcommand{\E}{\mathop{\mathbf{E}}}
+\newcommand{\vol}{\mathrm{vol}}
+\newcommand{\Var}{\mathrm{Var}}
+\newcommand{\dist}{\mathrm{dist}}
+
+\providecommand{\abs}[1]{\ensuremath{\left\lvert#1\right\rvert}}
+\newcommand{\SDP}{\mathrm{SDP}}
+\providecommand{\norm}[1]{\ensuremath{\left\lVert#1\right\rVert}}
+\providecommand{\UG}[1]{\ensuremath{\left\langle #1\right\rangle}}
+\providecommand{\Conn}[1]{\ensuremath{\left\langle #1\right\rangle}}
+\providecommand{\inner}[1]{\ensuremath{\left\langle #1\right\rangle}}
+
+% restatable thm
+\theoremstyle{plain}
+\usepackage{thm-restate}
+\declaretheorem[name=定理,numberwithin=chapter]{thm}
+\declaretheorem[name=引理,sibling=thm]{lem}
+\let\lemma\lem
+\let\endlemma\endlem
+
+\newtheorem{fact}[theorem]{事实}
+\newtheorem{invariant}[theorem]{不变量}
+\newtheorem{claim}[theorem]{断言}
+\newtheorem{conjecture}[theorem]{猜想}

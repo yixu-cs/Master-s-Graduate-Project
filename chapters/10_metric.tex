@@ -1,0 +1,518 @@
+% !TeX root = ../main.tex
+
+\chapter{度量空间中的亚线性算法}\label{ch:appendix-metric}
+
+\section{引言}
+%
+本文进一步将结果推广到度量空间（metric space）情形，其中度量可以表示顶点之间的距离或相似度，并且必须满足三角不等式。在该设定下，我们假设算法可以在常数时间内查询任意指定点对的权重。
+当度量表示距离时，本文得到如下结果。
+\begin{restatable}{thm}{metricdistance}
+\label{thm:cost_metric_distance}
+设 $G$ 为度量空间中的一个 $n$ 点图，其中每条边权表示两个顶点之间的\emph{距离}，并令 $0<\varepsilon<1$ 为参数。
+\cref{alg:appcost_metric} 输出度量空间中单链接聚类代价 $\cost(G)$ 的估计
+$\widehat{\cost}(G)$，并且以至少 $3/4$ 的概率满足
+\[
+(1-\varepsilon)\cost(G)\le \widehat{\cost}(G)\le (1+\varepsilon)\cost(G).
+\]
+该算法的查询复杂度与运行时间的期望为 $\Tilde{O}(n/\varepsilon^7)$。
+\end{restatable}
+
+当度量表示相似度时，本文也设计了一个具有与上述相同性能保证的算法，尽管算法与分析会有细微差别。形式化表述见 \Cref{thm:cost_metric_similarity}。
+
+
+\section{距离情形}\label{sec:appendix-metric-distance}
+在该场景中，本文考虑度量空间中的加权图 $G$，其中每条边的权重为其两个端点之间的距离，并且边权满足三角不等式。
+我们唯一的假设是：任意一对顶点之间的距离都可在常数时间内访问。
+
+沿用距离情形中对 $w_i$ 与 $\cost(G)$ 的定义，有
+$\cost_k=\sum_{i=1}^{n-k}w_i$，且
+\[
+\cost(G)=\sum_{k=1}^{n} \cost_k=\sum_{i=1}^{n-1}(n-i)\cdot w_i.
+\]
+这里最大权重 $W$ 为 $G$ 中的最大距离，可在 $O(n)$ 时间内以 $1/2$ 的近似因子进行估计。
+记该估计为 $W^*$，则 $W^*\le W\le 2W^*$。接着我们对距离进行缩放，使得 $W^*=2n^2/\varepsilon$。
+缩放后，由于最长距离至多为 $2W^*$，因此所有距离都落在区间 $[0,4n^2/\varepsilon]$ 中。
+
+由三角不等式可知，最小生成树（MST）的代价（记为 $\cost(\MST)$）至少不小于最长距离，因此至少为 $W^*$。
+故 $\cost(\MST)\geq 2n^2/\varepsilon$。
+又由于 $\cost(\MST)=\cost_1\leq\cost(G)$，可得 $\cost(G)\geq 2n^2/\varepsilon$。
+
+为简化分析，我们将所有小于 $1$ 的边权向上取整为 $1$。考虑公式 $\cost(G)=\sum_{i=1}^{n-1}(n-i)\cdot w_i$，
+该取整操作对代价的影响如下：
+若 MST 中每条边的权重都小于 $1$，则 $\cost(G)$ 的增量至多为
+\[
+\sum_{i=1}^{n-1}(n-i)\cdot 1=\frac{n(n-1)}{2}\le \frac{\varepsilon}{4}\cdot\frac{2n^2}{\varepsilon}\le \frac{\varepsilon}{4}\cost(G),
+\]
+从而引入误差项 $\varepsilon\cdot \cost(G)/4$。
+此外，该取整操作仍保持三角不等式成立。
+对任意一个三角形，记其三条边权为 $a,b,c$。下面分两种情形讨论。
+首先考虑不等式 $a+b>c$。最坏情况下，$c$ 从 $0$ 增加到 $1$，且 $a$ 或 $b$ 中有一个小于 $1$。
+取整后 $a+b\ge 1$ 且 $c=1$，因此仍有 $a+b>c$。
+其次考虑 $a-b<c$。最坏情况下 $b\leq a<1$ 且两者取整后都变为 $1$。
+此时 $a-b=0<c$ 仍成立。因此，三角不等式得以保持。
+
+接着，我们将权重上界增加到最接近的 $(1+\varepsilon)$ 的幂，即令 $W=(1+\varepsilon)^r$，
+其中 $r=\lceil\log_{1+\varepsilon}(4n^2/\varepsilon)\rceil=O(\log(n/\varepsilon)/\varepsilon)$。
+因此，在余下的度量空间设定中，我们可以假设所有边权都落在区间
+$[1,(1+\varepsilon)^r]$ 内。
+
+\subsection{聚类总代价的表达式}
+我们首先推导聚类代价 $\cost(G)$ 的一个公式，以简化估计过程。
+\begin{lemma}\label{lem:metric-formula}
+设 $G$ 为度量空间中的 $n$ 点图，且任意两点间距离均落在区间 $[1,W]$，其中 $W=(1+\varepsilon)^r$。令 $\ell_j=(1+\varepsilon)^j$。对任意 $0\leq j\leq r$，
+令 $G_j$ 表示由 $G$ 中所有权重\emph{至多}为 $\ell_j$ 的边所张成的子图，并令
+$c_j$ 表示 $G_j$ 的连通分量个数。则有
+\[
+\cost(G)\leq \frac{n(n-1)}{2} + \frac{\varepsilon}{2}\cdot \sum_{j=0}^{r-1}(1+\varepsilon)^j\cdot (c_j^2-c_j) \leq (1+\varepsilon) \cost(G).
+\]
+\end{lemma}
+
+\begin{proof}
+令 $G'$ 为通过将 $G$ 中每条边的权重舍入到最接近的 $(1+\varepsilon)$ 的幂后得到的加权图。例如，对任意点对 $(u,v)$，若其距离满足
+$(1+\varepsilon)^j<d(u,v)\leq(1+\varepsilon)^{j+1}$，则将 $d(u,v)$ 舍入为 $(1+\varepsilon)^{j+1}$。
+舍入后，$G'$ 的 MST 上第 $i$ 小的边权记为 $w_i'$。
+由于我们仅将边权最多增加了一个 $(1+\varepsilon)$ 的因子，聚类代价也最多相应增加一个 $(1+\varepsilon)$ 的因子。即
+\[
+\cost(G)\leq \cost(G')\leq (1+\varepsilon)\cost(G).
+\]
+注意舍入后，$G'$ 中的阈值图（threshold graphs）并未改变，因此相对于 $G$，每个 $c_j$ 的取值保持不变。对 $G'$ 运行 Kruskal 算法时，我们将加入 $n-c_0$ 条权重为 $\ell_0=1$ 的边、$c_0-c_1$ 条权重为 $\ell_1$ 的边，依此类推。因此，$G'$ 的聚类代价可写为
+\begin{align*}
+\cost(G')&=\sum_{i=1}^{n-1}(n-i)\cdot w_i'\\
+&=\sum_{i=1}^{n-c_0}(n-i)\cdot \ell_0+\sum_{i=n-c_0+1}^{n-c_1}(n-i)\cdot \ell_1 +\cdots+\sum_{i=n-c_{r-1}+1}^{n-c_r}(n-i)\cdot \ell_r \\
+&=\sum_{i=1}^{n-c_r}(n-i)\cdot \ell_0 - \sum_{i=n-c_0+1}^{n-c_r}(n-i)\cdot \ell_0 + \sum_{i=n-c_0+1}^{n-c_r}(n-i)\cdot \ell_1 - \sum_{i=n-c_1+1}^{n-c_r}(n-i)\cdot \ell_1 + \\
+&\quad\sum_{i=n-c_1+1}^{n-c_r}(n-i)\cdot \ell_2 - \sum_{i=n-c_2+1}^{n-c_r}(n-i)\cdot \ell_2 +\cdots + \sum_{i=n-c_{r-1}+1}^{n-c_r}(n-i)\cdot \ell_r\\
+&=\frac{n(n-1)}{2}+ (\ell_1-\ell_0)\cdot \frac12\cdot (c_0^2-c_0)  +(\ell_2-\ell_1)\cdot \frac12\cdot (c_1^2-c_1)\\
+&+\cdots +(\ell_r-\ell_{r-1})\cdot \frac12\cdot (c_{r-1}^2-c_{r-1})\\
+&=\frac{n(n-1)}{2} + \frac12 \sum_{j=0}^{r-1}(\ell_{j+1}-\ell_{j})(c_j^2-c_j) \\
+&=\frac{n(n-1)}{2} + \frac{\varepsilon}{2} \sum_{j=0}^{r-1}(1+\varepsilon)^j\cdot (c_j^2-c_j)
+\tag{因为 $\ell_{j+1}-\ell_j=(1+\varepsilon)^{j+1}-(1+\varepsilon)^j=\varepsilon(1+\varepsilon)^j$}
+\end{align*}
+从而引理得证。
+\end{proof}
+
+\subsection{聚类总代价的近似算法}
+本文采用 \citet{czumaj2009estimating} 提出的 MST 估计算法。
+该算法本质上基于对每个子图 $G_j$ 的连通分量个数进行估计。
+其估计连通分量个数的核心方法称为 \textsc{Clique-Tree-Traversal}。%
+
+\textsc{Clique-Tree-Traversal} 的主要思想如下：若两个顶点 $u,v$ 的距离小于
+$\varepsilon(1+\varepsilon)^j$，则由三角不等式可知，它们在 $G_j$ 中拥有相同的邻居。
+因此，我们可以选择两两距离至少为 $\varepsilon(1+\varepsilon)^j$ 的顶点作为
+\emph{代表顶点}（representative vertices），并基于这些代表顶点进行遍历。为节省运行时间，遍历过程中使用两个阈值：
+\begin{itemize}
+    \item 在遍历开始前，以分布 $\Pr[X\geq k]=1/k$ 选取随机变量 $X$。若遍历过程中被探索的顶点数（包括\emph{代表}顶点与\emph{非代表}顶点）超过 $X$，则终止遍历。
+    \item 若被探索到的\emph{代表顶点}数超过 $4r/\varepsilon$，则终止遍历。
+\end{itemize}
+在拥有子程序 \textsc{Clique-Tree-Traversal} 后，我们提出 \cref{alg:appcost_metric} 中的算法。
+\begin{algorithm}[h!]
+    \DontPrintSemicolon
+    \caption{\textsc{AppCostMetric}($G,\varepsilon$)}
+    \label{alg:appcost_metric}
+对每个 $j\in\{0,\dots,r-1\}$，调用 \textsc{Clique-Tree-Traversal} 得到 $\hat{c}_j$\;
+输出 $\widehat{\cost}(G)=\frac{n(n-1)}{2} + \frac{\varepsilon}{2} \sum_{j=0}^{r-1}(1+\varepsilon)^j\cdot (\hat{c}_j^2-\hat{c}_j)$\;
+\end{algorithm}
+\metricdistance*
+
+\subsection{算法分析}
+根据 \citet{czumaj2009estimating}，\textsc{Clique-Tree-Traversal} 具有如下性能保证。
+\begin{lemma}\label{lem:metric-c-hat}
+令 $U_{rep}^{(j)}$ 如 \citet{czumaj2009estimating} 中所定义（其为全图中的一组\emph{代表顶点}；该集合由完整的
+\textsc{Clique-Tree-Traversal} 得到，并具有最大基数）。
+对任意给定的 $\varepsilon$ 与 $j\in[1,r]$，存在一个算法，能够在 $\Tilde{O}(n/\varepsilon^6)$ 时间内计算并输出 $\hat{c}_j$，并满足
+\[
+\abs{\hat{c}_j-c_j}\leq c_j-c_{j+1}+\frac{3\varepsilon}{8r}\abs{U_{rep}^{(j)}}.
+\]
+\end{lemma}
+
+\begin{proof}
+    根据 \citet{czumaj2009estimating}，有 $c_{j+1}-K \le \E[\hat c_j] \le c_j$，其中 $K$ 表示 $G_{j+1}$ 中满足如下性质的连通分量个数：存在某个顶点 $p$，从 $p$ 出发进行遍历时，会因为探索到超过 $\frac{4r}{\varepsilon}$ 个代表顶点而停止。
+    由 $K$ 的定义可知，$K\cdot\frac{4r}{\varepsilon}\le|U_{rep}^{(j)}|$，从而
+    \[
+    c_{j+1}-\frac{\varepsilon}{4r}|U_{rep}^{(j)}| \le \E[\hat c_j] \le c_j.
+    \]
+    另一方面，$\Pr[|\hat{c_j}-\E[\hat{c}_j]|\ge\frac{\varepsilon}{8r}|U_{rep}^{(j)}|]\le\frac{1}{16}$。因此，以超过 $15/16$ 的概率，有
+    \[
+    c_{j+1}-\frac{3\varepsilon}{8r}|U_{rep}^{(i)}|
+    = c_{j+1} -\frac{\varepsilon}{4r}|U_{rep}^{(j)}| -\frac{\varepsilon}{8r}|U_{rep}^{(j)}|
+    \le \hat{c}_j \le c_j+\frac{\varepsilon}{8r}|U_{rep}^{(j)}|.
+    \]
+    于是 $\hat{c}_j-c_j\le \frac{\varepsilon}{8r}|U_{rep}^{(j)}|$，且
+    $c_j-\hat{c}_j\le c_j-c_{j+1}+\frac{3\varepsilon}{8r}|U_{rep}^{(j)}|$，命题得证。
+\end{proof}
+
+一旦我们将估计 $\hat{c}_j$ 的误差用 $\abs{U_{rep}^{(j)}}$ 进行界定，就可以进一步用 $\cost(G)$ 来界定
+$\abs{U_{rep}^{(j)}}$，这将帮助我们证明聚类代价估计的近似比。
+
+\begin{lemma}\label{lem:metric-Urep-cj-cost}
+假设所有边权都在区间 $[1,4n^2/\varepsilon]$ 内。则对任意 $1\leq j\leq r$，有
+\[
+\cost(G)\geq \frac{\varepsilon (1+\varepsilon)^j}{16} \cdot |U_{rep}^{(j)}|\cdot c_j.
+\]
+\end{lemma}
+
+\begin{proof}
+当单链接（single-linkage）产生的簇数恰为 $c_j$ 时，其代价记为 $\cost_{c_j}$。由于子图 $G_1,\dots,G_r$ 是按边权递增构造的，
+$G_j$ 的各个连通分量恰好对应这些单链接簇。
+设 $G_j$ 的某个连通分量 $S$ 含有 $s$ 个顶点，其中有 $x$ 个为\emph{代表顶点}。
+由于任意两代表顶点之间的距离至少为 $\varepsilon(1+\varepsilon)^j$，且所有边权至少为 1，
+$S$ 内 MST 的代价至少为 $\varepsilon(1+\varepsilon)^j\cdot(x-1)+1\cdot(s-x)$。
+再利用 $x\leq s$，可得 $\cost_S(\MST) \geq\varepsilon\cdot(1+\varepsilon)^j(x-1)$。
+对 $G_j$ 中所有分量求和，便有
+\[
+\cost_{c_j}\geq\sum_{S\in G_j}\cost_S(\MST)\geq
+\sum_{S\in G_j}\varepsilon\cdot(1+\varepsilon)^j(x-1)
+=\varepsilon(1+\varepsilon)^j\left(\abs{U_{rep}^{(j)}}-c_j\right).
+\]
+若簇数少于 $c_j$，则必须使用更昂贵的边来连接簇，因此代价只会更大。
+换言之，对所有 $1\leq k\leq c_j$，都有 $\cost_k\geq\cost_{c_j}$。于是
+\[
+\cost(G)=\sum_{k=1}^{n}\cost_k
+\geq\sum_{k=1}^{c_j}\cost_k
+\geq \cost_{c_j}\cdot c_j
+\geq\varepsilon(1+\varepsilon)^j\left(\abs{U_{rep}^{(j)}}-c_j\right)\cdot c_j.
+\]
+
+\textbf{情况 I.} 当 $\abs{U_{rep}^{(j)}} \geq 2 c_j$ 时，有
+$\abs{U_{rep}^{(j)}}-c_j\geq \frac{1}{2}\abs{U_{rep}^{(j)}}$，
+因此 $\cost(G)\geq\varepsilon(1+\varepsilon)^j\abs{U_{rep}^{(j)}}c_j/2$。
+
+\textbf{情况 II.} 当 $\abs{U_{rep}^{(j)}} < 2 c_j$ 时，由 \cref{lem:metric-formula}，
+\[
+\cost(G)\ge\frac{n(n-1)}{2(1+\varepsilon)}+\frac{\varepsilon}{2(1+\varepsilon)}\sum_{j=0}^{r-1}(1+\varepsilon)^j\cdot(c_j^2-c_j)
+\ge\frac{\varepsilon}{2(1+\varepsilon)}(1+\varepsilon)^j\cdot(c_j^2-c_j)
+\ge\frac{\varepsilon}{4}(1+\varepsilon)^j\cdot(c_j^2-c_j).
+\]
+若 $c_j=1$，由 \citet{czumaj2009estimating} 可知
+$\cost(\MST)\geq\varepsilon\cdot(1+\varepsilon)^j\cdot\abs{U_{rep}^{(j)}}/4$，且
+$\cost(G)\geq \cost_1=\cost(\MST)$，因此引理成立。
+否则 $c_j\geq 2$，则 $c_j^2-c_j\geq\frac{c_j^2}{2}$，从而
+$\cost(G)\geq\varepsilon(1+\varepsilon)^j c_j^2/8>\varepsilon(1+\varepsilon)^j\abs{U_{rep}^{(j)}} c_j/16$。
+引理得证。
+\end{proof}
+
+同样地，我们有如下引理。
+\begin{lemma}\label{lem:metric-Urep2-cost}
+对任意 $j\in[1,r]$，有
+\[
+\cost(G)\ge\frac{\varepsilon^2(1+\varepsilon)^j}{8r}\cdot|U_{rep}^{(j)}|^2.
+\]
+\end{lemma}
+\begin{proof}
+首先，假设 $\varepsilon(1+\varepsilon)^j>1$。
+回忆对任意 $u,v\in U_{rep}^{(j)}$，它们之间的距离至少为 $d(u,v)\ge\varepsilon(1+\varepsilon)^j$。
+于是，对任意满足 $(1+\varepsilon)^i\le\varepsilon(1+\varepsilon)^j$ 的 $i$，
+子图 $G^i$ 包含所有权重至多为 $(1+\varepsilon)^i$ 的边。
+因此，$U_{rep}^{(j)}$ 中的每个顶点都位于不同的连通分量中。
+从而 $c_i\ge|U_{rep}^{(j)}|$，并且
+\begin{align*}
+    \cost(G)&\ge\frac{\varepsilon}{2}\sum_{i:(1+\varepsilon)^i\le\varepsilon(1+\varepsilon)^j}(1+\varepsilon)^i\cdot(c_i^2-c_i)\\
+    &\ge\frac{\varepsilon}{4}\sum_{i:(1+\varepsilon)^i\le\varepsilon(1+\varepsilon)^j}(1+\varepsilon)^i\cdot c_i^2\\
+    &\ge \frac{\varepsilon}{4}\cdot|U_{rep}^{(j)}|^2\cdot\big[(1+\varepsilon)^0+(1+\varepsilon)^1+\dots+\varepsilon(1+\varepsilon)^j\big]\\
+    &\ge\frac{\varepsilon}{8}\cdot|U_{rep}^{(j)}|^2\cdot\varepsilon(1+\varepsilon)^j\\
+    &\ge\frac{\varepsilon^2(1+\varepsilon)^j}{8r}\cdot|U_{rep}^{(j)}|^2.
+\end{align*}
+此外，若 $\varepsilon(1+\varepsilon)^j\le 1$，由于 $|U_{rep}^{(j)}|\le n$ 且 $\cost(G)\ge\frac{n(n-1)}{2}\ge\frac{\varepsilon}{8r}n^2$，便有
+\[
+\frac{\varepsilon^2(1+\varepsilon)^j}{8r}|U_{rep}^{(j)}|^2
+\le\frac{\varepsilon}{8r}n^2\le\cost(G).
+\]
+引理得证。
+\end{proof}
+
+基于上述分析，我们现在可以证明在度量空间中估计聚类代价的保证。
+
+\begin{proof}[\cref{thm:cost_metric_distance} 的证明]
+由 \cref{lem:metric-c-hat} 可知 $\hat{c}_j \le c_j+\frac{\varepsilon}{8r}|U_{rep}^{(j)}|$，因此
+\begin{align*}
+    |\hat{c}_j^2-c_j^2|
+    = |\hat{c}_j-c_j|\cdot|\hat{c}_j+c_j|
+    \le |\hat{c}_j-c_j|\cdot\left(2c_j+\frac{\varepsilon}{8r}|U_{rep}^{(j)}|\right).
+\end{align*}
+
+令
+\[
+\widehat{\cost}(G)=\frac{n(n-1)}{2} + \frac{\varepsilon}{2} \sum_{j=0}^{r-1}(1+\varepsilon)^j\cdot (\hat{c}_j^2-\hat{c}_j),
+\]
+以及
+\[
+\cost(G')=\frac{n(n-1)}{2} + \frac{\varepsilon}{2} \sum_{j=0}^{r-1}(1+\varepsilon)^j\cdot (c_j^2-c_j).
+\]
+再令$\mathrm{err}=\abs{\widehat{\cost}(G)-\cost(G')}$，则有
+\begin{align*}
+    \mathrm{err}
+    &\le \frac{\varepsilon}{2}\sum_{j=0}^{r-1}(1+\varepsilon)^j\cdot|(\hat c_j^2-\hat c_j)-(c_j^2-c_j)|\\
+    &\leq\frac{\varepsilon}{2} \sum_{j=0}^{r-1}(1+\varepsilon)^j
+    \cdot(\abs{\hat{c}_j^2-c_j^2}+\abs{\hat{c}_j-c_j})\\
+    &\le \frac{\varepsilon}{2}\sum_{j=0}^{r-1}(1+\varepsilon)^j \cdot \abs{\hat{c}_j-c_j} \cdot \left(2c_j+\frac{\varepsilon}{8r}|U_{rep}^{(j)}|+1 \right)
+    \tag{由 $\abs{\hat{c}_j^2-c_j^2}$ 的界}\\
+    &\le \frac{\varepsilon}{2} \sum_{j=0}^{r-1}(1+\varepsilon)^j \cdot \left( c_j-c_{j+1}+\frac{3\varepsilon}{8r}|U_{rep}^{(j)}| \right) \cdot
+    \left( 3c_j+\frac{\varepsilon}{8r}|U_{rep}^{(j)}| \right) \tag{由 $\abs{\hat{c}_j-c_j}$ 的界，且 $1\le c_j$}\\
+    &\le\varepsilon\sum_{j=0}^{r-1} (1+\varepsilon)^j\cdot \Big( \frac{3}{2}c_j^2-\frac{3}{2}c_jc_{j+1}-\frac{\varepsilon}{16r}|U_{rep}^{(j)}|\cdot c_{j+1} + \frac{10\varepsilon}{16r}|U_{rep}^{(j)}|\cdot c_j
+    +\frac{3\varepsilon^2}{128r^2}\cdot|U_{rep}^{(j)}|^2 \Big) \\
+    &\le \varepsilon\sum_{j=0}^{r-1} (1+\varepsilon)^j\cdot \left( \frac{3}{2}c_j^2-\frac{3}{2}c_jc_{j+1}-\frac{\varepsilon}{16r}|U_{rep}^{(j)}|\cdot c_{j+1}\right)
+    +  \varepsilon\sum_{j=0}^{r-1}\left(\frac{10}{r}\cost(G)+\frac{3}{16r}\cost(G)\right) \tag{由 \cref{lem:metric-Urep-cj-cost} 与 \cref{lem:metric-Urep2-cost}}\\
+    &\le \varepsilon\sum_{j=0}^{r-1} (1+\varepsilon)^j\cdot \left( \frac{3}{2}c_j^2-\frac{3}{2}c_jc_{j+1}\right)
+    + \varepsilon\cdot r\cdot \left(\frac{10}{r}+\frac{3}{16r}\right)\cost(G)\\
+    &\le (*) + 11\varepsilon\cdot\cost(G),
+\end{align*}
+其中
+\[
+(*)=\varepsilon\sum_{j=0}^{r-1} (1+\varepsilon)^j\cdot \left( \frac{3}{2}c_j^2-\frac{3}{2}c_jc_{j+1}\right).
+\]
+对求和中的第一项，由 $\cost(G')$ 的定义可得
+$\varepsilon\sum_{j=0}^{r-1}(1+\varepsilon)^j\cdot\frac{3}{2}c_j^2
+=3\big(\cost(G)-\frac{n(n-1)}{2}+\frac{\varepsilon}{2}\sum_{j=0}^{r-1}c_j\big)$。
+对求和中的第二项，有
+\[
+\varepsilon\sum_{j=0}^{r-1}(1+\varepsilon)^j\cdot\frac{3}{2}c_j\cdot c_{j+1}
+\ge \frac{3}{1+\varepsilon}\cdot\frac{\varepsilon}{2}\sum_{j=0}^{r-1}(1+\varepsilon)^{j+1}c_{j+1}^2
+= \frac{3}{1+\varepsilon}\cdot\frac{\varepsilon}{2}\left(\sum_{j=0}^{r-1}(1+\varepsilon)^{j}c_{j}^2-c_0^2+(1+\varepsilon)^rc_r^2\right).
+\]
+记图 $G'$ 的最小生成树权重为 $\cost(\MST)$。根据 \citet{czumaj2009estimating}，
+$\cost_1=\cost(\MST)=n-W+\varepsilon\cdot\sum_{j=0}^{r-1}(1+\varepsilon)^jc_j$。
+又由于 $(1+\varepsilon)^0c_0^2=n^2$ 且 $(1+\varepsilon)^rc_r^2=W$，于是
+\begin{align*}
+    (*) & \le 3 \left( \cost(G')-\frac{n(n-1)}{2}+\frac{\varepsilon}{2}\sum_{j=0}^{r-1}c_j \right)
+    - \frac{3}{1+\varepsilon}\cdot\frac{\varepsilon}{2} \left(\sum_{j=0}^{r-1}(1+\varepsilon)^{j}c_{j}^2-n^2+W \right)\\
+    &\le 3 \left( \cost(G')-\frac{n(n-1)}{2}+\frac{\varepsilon}{2}\sum_{j=0}^{r-1}c_j \right)\\
+    &-\frac{3}{1+\varepsilon} \left( \cost(G')-\frac{n(n-1)}{2}+\frac{\varepsilon}{2}\sum_{j=0}^{r-1}c_j-\frac{\varepsilon}{2}n^2+\frac{\varepsilon}{2}W \right)
+    \tag{由 $\cost(G')$ 的定义}\\
+    &\le 3 \left( \cost(G')-\frac{n(n-1)}{2}+\frac{\varepsilon}{2}\sum_{j=0}^{r-1}c_j \right)
+    -3(1-\varepsilon) \left( \cost(G')-\frac{n(n-1)}{2}+\frac{\varepsilon}{2}\sum_{j=0}^{r-1}c_j-\frac{\varepsilon}{2}n^2 \right)
+    \tag{因为 $\frac{1}{1+\varepsilon}\ge 1-\varepsilon$ 且 $\varepsilon<1$}\\
+    &= 3\varepsilon\cdot\cost(G') - 3\varepsilon\frac{n(n-1)}{2}+\frac{3\varepsilon^2}{2}\sum_{j=0}^{r-1}c_j +\frac{3\varepsilon}{2}n^2
+    \tag{因为 $1-\varepsilon\le 1$}\\
+    &\le 3\varepsilon\cdot\cost(G') + \frac{3\varepsilon}{2}(\cost_1-n+W) + \frac{3\varepsilon}{2}n^2
+    \tag{由 $\cost_1$ 的定义}\\
+    &\le 3\varepsilon\cdot\cost(G') + \frac{3\varepsilon}{2}\cdot2\cost_1 + \frac{3\varepsilon}{2}\cdot4\cost(G')
+    \tag{因为 $\cost_1=\cost(\MST)\ge W$，且当 $n\ge2$ 时 $n^2\le2n(n-1)\le4\cost(G')$}\\
+    &\le 12\varepsilon\cdot\cost(G')
+    \tag{因为 $\cost_1\le\cost(G')$}
+\end{align*}
+
+因此，
+\[
+\abs{\widehat{\cost}(G)-\cost(G')} \le 12\varepsilon\cdot\cost(G') + 11\varepsilon\cdot\cost(G') = 23\varepsilon\cdot\cost(G').
+\]
+最后，由 \cref{lem:metric-formula}，有 $\abs{{\cost(G')}-\cost(G)}\leq\varepsilon\cdot\cost(G)$，从而
+
+\begin{align*}
+    \abs{\widehat{\cost}(G)-\cost(G)}
+    &\leq \abs{\widehat{\cost}(G)-\cost(G')} + \abs{\cost(G')-\cost(G)}\\
+    &\leq 23\varepsilon\cdot\cost(G')+\varepsilon\cdot\cost(G)\\
+    &\le 48\varepsilon\cdot\cost(G)
+\end{align*}
+将 $\varepsilon$ 替换为 $\varepsilon/48$，即可得到对 $\cost(G)$ 的 $(1+\varepsilon)$ 估计。
+
+\paragraph{运行时间分析}
+由于每次调用 \textsc{Clique-Tree-Traversal} 需要 $\tilde{O}(n/\varepsilon^6)$ 时间，
+且我们共调用 $r=O(\log(n/\varepsilon)/\varepsilon)$ 次，因此总运行时间为
+$r\cdot\tilde{O}(n/\varepsilon^6)=\tilde{O}(n/\varepsilon^7)$。
+\end{proof}
+
+\section{相似度情形}
+\label{sec:appendix-metric-similarity}
+下面我们给出当度量图中的边权表示相似关系时，用于估计 SLC 代价的亚线性算法，并得到如下结果。
+\begin{restatable}{thm}{metricsimilarity}
+\label{thm:cost_metric_similarity}
+设 $G$ 为度量空间中的一个 $n$ 点图，其中每条边的权重表示两个顶点之间的\emph{相似度}，并令 $0< \varepsilon<1$ 为参数。\cref{alg:appcost_metric_sim} 输出度量空间中单链接聚类代价 $\cost^{(s)}(G)$ 的估计值
+$\widehat{\cost^{(s)}}(G)$，使得以至少 $3/4$ 的概率，
+\[
+(1-\varepsilon)\cost^{(s)}(G)\leq \widehat{\cost^{(s)}}(G)\leq (1+\varepsilon)\cost^{(s)}(G).
+\]
+该算法的查询复杂度与运行时间在期望意义下均为 $\Tilde{O}(n/\varepsilon^7)$。
+\end{restatable}
+
+\subsection{聚类总代价的表达式}
+令 $\ell_j=(1+\varepsilon)^j$，并令 $G_j^{(s)}$ 为由 $G$ 中所有权重至少为 $\ell_j$ 的边所张成的子图，令 $c^{(s)}_j$ 表示 $G_j^{(s)}$ 的连通分量个数。
+注意 $1=c^{(s)}_0\le c^{(s)}_1\le\dots\le c^{(s)}_{r+1}=n$。
+令 $w_1^{(s)}\ge w_2^{(s)}\ge\dots\ge w_{n-1}^{(s)}$ 为\emph{最大}生成树（maximum spanning tree）上的边权从大到小排序序列。
+
+假设图 $G'$ 中任意边权均为 $(1+\varepsilon)^j$（对某个 $0\le j\le r$），且 $(1+\varepsilon)^r=W$。
+令 $n_j$ 为最大生成树上权重为 $j$ 的边数，则有 $\sum_{j<\ell}n_j=c^{(s)}_{\ell}-1$，从而 $n_j=c^{(s)}_{j+1}-c^{(s)}_{j}$。
+于是可由下述引理推出代价函数的表达式。%
+
+\begin{lemma}\label{lem:metric-formula-sim}
+设 $G$ 为度量空间中的 $n$ 点图，且所有两两距离均落在区间 $[1,W]$ 内，其中 $W=(1+\varepsilon)^r$。令 $\ell_j=(1+\varepsilon)^j$。对任意 $0\leq j\leq r$，
+令 $G^{(s)}_j$ 表示由 $G$ 中所有权重\emph{至少}为 $\ell_j$ 的边所张成的子图，并令
+$c^{(s)}_j$ 表示 $G^{(s)}_j$ 的连通分量个数。则有
+\[
+\cost^{(s)}(G)\leq \frac{n(n-1)}{2} + \varepsilon\sum_{j=1}^{r}(1+\varepsilon)^{j-1}\frac{(c^{(s)}_j+n-1)(n-c^{(s)}_j)}{2} \leq (1+\varepsilon) \cost^{(s)}(G).
+\]
+\end{lemma}
+
+\begin{proof}
+令 $G'$ 为通过将 $G$ 中每条边的权重舍入到最接近的 $(1+\varepsilon)$ 的幂后得到的加权图。例如，对任意点对 $(u,v)$，若距离满足
+$(1+\varepsilon)^j<d(u,v)\leq(1+\varepsilon)^{j+1}$，则将 $d(u,v)$ 舍入为 $(1+\varepsilon)^{j+1}$。
+舍入后，$G'$ 的最大生成树（MaxST）上第 $i$ 大的边权记为 $w_i'$。
+由于我们最多只将边权增加了一个 $(1+\varepsilon)$ 的因子，聚类代价也最多相应增加一个 $(1+\varepsilon)$ 的因子。即
+\[
+\cost^{(s)}(G)\leq \cost^{(s)}(G')\leq (1+\varepsilon)\cost^{(s)}(G).
+\]
+注意舍入后，$G'$ 中的阈值图（threshold graphs）并未改变，因此相对于 $G$，每个 $c^{(s)}_j$ 的取值保持不变。因此，$G'$ 的聚类代价可写为
+\begin{align*}
+    \cost^{(s)}(G')&=\sum_{i=1}^{n-1} (n-i)\cdot w_i^{(s)} \tag{由定义}\\
+    &=\sum_{i=1}^{n_r} (n-i)\cdot\ell_r+\sum_{i=n_r+1}^{n_r+n_{r-1}} (n-i)\cdot\ell_{r-1}+\dots
+    +\sum_{i=n_r+\dots+n_1+1}^{n_r+\dots+n_0}(n-i)\cdot\ell_0 \tag{按边权分组重排求和}\\
+    &=\sum_{i=n-c^{(s)}_{r+1}+1}^{n-c^{(s)}_r}(n-i)\cdot\ell_r+\sum_{i=n-c^{(s)}_r+1}^{n-c^{(s)}_{r-1}}(n-i)\cdot\ell_{r-1}+\dots+\sum_{i=n-c^{(s)}_1+1}^{n-c^{(s)}_0}(n-i)\cdot\ell_0 \tag{因为 $n_j=c^{(s)}_{j+1}-c^{(s)}_{j}$}\\
+    &=\sum_{i=n-c^{(s)}_{r+1}+1}^{n-c^{(s)}_0}(n-i)\cdot\ell_r - \sum_{i=n-c^{(s)}_{r}+1}^{n-c^{(s)}_0}(n-i)\cdot\ell_r \\
+    %\sum_{i=n-c^{(s)}_r+1}^{n-c^{(s)}_{0}}(n-i)\cdot\ell_{r-1} - \sum_{i=n-c^{(s)}_{r-1}+1}^{n-c^{(s)}_{0}}(n-i)\cdot\ell_{r-1} 
+    &\quad + \dots + \sum_{i=n-c^{(s)}_2+1}^{n-c^{(s)}_0}(n-i)\cdot\ell_1 - \sum_{i=n-c^{(s)}_1+1}^{n-c^{(s)}_0}(n-i)\cdot\ell_1 + \sum_{i=n-c^{(s)}_1+1}^{n-c^{(s)}_0}(n-i)\cdot\ell_0\\
+    &=\ell_r\cdot\sum_{i=1}^{n-1}(n-i) - \sum_{i=n-c^{(s)}_r+1}^{n-1}(n-i)\cdot(\ell_r-\ell_{r-1}) - \dots - \sum_{i=n-c^{(s)}_1+1}^{n-1}(n-i)\cdot(\ell_1-\ell_0) \tag{因为 $c^{(s)}_0=1$ 且 $c^{(s)}_{r+1}=n$}\\
+    &=(1+\varepsilon)^r \frac{n(n-1)}{2} - \varepsilon(1+\varepsilon)^{r-1}\cdot\frac{c^{(s)}_r(c^{(s)}_r-1)}{2} - \dots - \varepsilon(1+\varepsilon)^0 \cdot\frac{c^{(s)}_1(c^{(s)}_1-1)}{2}\\
+    &=\frac{n(n-1)}{2} + \varepsilon\sum_{j=1}^{r}(1+\varepsilon)^{j-1}\cdot\frac{n(n-1)}{2} - \varepsilon\sum_{j=1}^{r}(1+\varepsilon)^{j-1}\cdot\frac{c^{(s)}_j(c^{(s)}_j-1)}{2}
+    \tag{因为 $(1+\varepsilon)^r=1+\varepsilon\sum_{j=1}^r(1+\varepsilon)^{j-1}$}\\
+    &=\frac{n(n-1)}{2} + \varepsilon\sum_{j=1}^{r}(1+\varepsilon)^{j-1}\frac{(c^{(s)}_j+n-1)(n-c^{(s)}_j)}{2}.
+\end{align*}
+从而引理得证。
+\end{proof}
+
+图 $G'$ 的最大生成树（maximum spanning tree）的代价也可以用类似的方法推导：
+\begin{align}
+    \cost(\mathrm{MaxST}) &= \sum_{j=0}^r (1+\varepsilon)^j \cdot n_j \nonumber\\
+    &= \sum_{j=0}^r (1+\varepsilon)^j(c^{(s)}_{j+1}-c^{(s)}_{j}) \nonumber\\
+    &= \sum_{j'=1}^{r+1} (1+\varepsilon)^{j'-1} \cdot c^{(s)}_{j'}-\sum_{j=0}^{r} (1+\varepsilon)^{j} \cdot c^{(s)}_{j}
+    \tag{在第一项求和中令 $j'=j+1$} \nonumber\\
+    &= \sum_{j=0}^{r} (1+\varepsilon)^{j-1} \cdot c^{(s)}_{j} + (1+\varepsilon)^{r} \cdot c^{(s)}_{r+1} - (1+\varepsilon)^{-1} \cdot c^{(s)}_0 -\sum_{j=0}^{r} (1+\varepsilon)^{j} \cdot c^{(s)}_{j} \nonumber\\
+    &= (1+\varepsilon)^{r} \cdot n - \frac{1}{1+\varepsilon} - \varepsilon\sum_{j=0}^{r} (1+\varepsilon)^{j-1} \cdot c^{(s)}_{j}
+    \tag{因为 $c^{(s)}_{r+1}=n,\ c^{(s)}_0=1$} \nonumber\\
+    &= Wn - 1 - \varepsilon\sum_{j=1}^{r} (1+\varepsilon)^{j-1} \cdot c^{(s)}_{j} \label{eqn:cost_maxst_metric}
+\end{align}
+
+\subsection{关键量的估计}
+对于一对顶点 $p$ 和 $q$，若 $d(p,q)<\varepsilon(1+\varepsilon)^{j-1}$，则它们在子图 $G^{(s)}_j$ 中拥有相同的邻域。
+因为对 $p$ 的任意邻居 $v$，都有 $d(p,v)\ge(1+\varepsilon)^j$，于是
+\[
+d(q,v)\ge d(p,v)-d(p,q)>(1+\varepsilon)^j-\varepsilon(1+\varepsilon)^{j-1}=(1+\varepsilon)^{j-1},
+\]
+这意味着 $v$ 也是 $q$ 的邻居。
+
+我们将原算法 \textsc{Clique-Tree-Traversal} 修改为 \textsc{Clique-Tree-Traversal-Similarity}；二者唯一差异在于：对于子图 $G^{(s)}_j$，其代表集合 $V_{rep}$ 中任意两点之间的距离至少为 $\varepsilon(1+\varepsilon)^{j-1}$。
+类似于度量空间（距离表示）情形，我们有如下引理。
+
+\begin{lemma}\label{lem:metric-c-hat-sim}
+令 $U_{rep}^{(j)}$ 为全图中的一组\emph{代表顶点}（representative vertices）。该集合由完整的
+\textsc{Clique-Tree-Traversal-Similarity} 得到，并具有最大基数。
+对任意给定的 $\varepsilon$ 与 $j\in[1,r]$，存在一个算法，能够在 $\Tilde{O}(n/\varepsilon^6)$ 时间内计算并输出 $\hat{c}^{(s)}_j$，并满足
+\[
+\abs{\hat{c}^{(s)}_j-c^{(s)}_j}\leq c^{(s)}_j-c^{(s)}_{j-1}+\frac{3\varepsilon}{8r}\abs{U_{rep}^{(j)}}.
+\]
+\end{lemma}
+
+\begin{proof}
+    令 $V_p^{(j)}$ 表示图 $G^{(s)}_j$ 中顶点 $p$ 所在连通分量的顶点集合，令 $V_{exp}$ 表示调用子程序 \textsc{Clique-Tree-Traversal-Similarity} 且从 $p$ 开始遍历时访问到的顶点集合。
+    我们有 $V_p^{(j)}\subseteq V_{exp}\subseteq V_p^{(j-1)}$。
+    因此，
+    \[
+    c^{(s)}_{j-1}-\frac{\varepsilon}{4r}|U_{rep}^{(j)}| \le \E[\hat c^{(s)}_j] \le c^{(s)}_j,
+    \]
+    且
+    \[
+    \Pr\!\left[|\hat{c}^{(s)}_j-\E[\hat{c}^{(s)}_j]|\ge\frac{\varepsilon}{8r}|U_{rep}^{(j)}|\right]\le\frac{1}{16}.
+    \]
+    因此，以超过 $15/16$ 的概率，有
+    \[
+    c^{(s)}_{j-1}-\frac{3\varepsilon}{8r}|U_{rep}^{(i)}|
+    = c^{(s)}_{j-1} -\frac{\varepsilon}{4r}|U_{rep}^{(j)}| -\frac{\varepsilon}{8r}|U_{rep}^{(j)}|
+    \le \hat{c}^{(s)}_j \le c^{(s)}_j+\frac{\varepsilon}{8r}|U_{rep}^{(j)}|.
+    \]
+    因而 $\hat{c}^{(s)}_j-c^{(s)}_j\le \frac{\varepsilon}{8r}|U_{rep}^{(j)}|$，且
+    $c^{(s)}_j-\hat{c}^{(s)}_j\le c^{(s)}_j-c^{(s)}_{j-1}+\frac{3\varepsilon}{8r}|U_{rep}^{(j)}|$，从而证明完成。
+\end{proof}
+
+\subsection{聚类总代价的近似算法}
+\begin{algorithm}[h!]
+    \DontPrintSemicolon
+    \caption{\textsc{AppCostMetricSim}($G,\varepsilon$)}
+    \label{alg:appcost_metric_sim}
+    对每个 $j\in\{1,\dots,r\}$，调用 \textsc{Clique-Tree-Traversal-Similarity} 得到 $\hat{c}^{(s)}_j$\;
+    输出 $\widehat{\cost^{(s)}}(G)=\frac{n(n-1)}{2} + \frac{\varepsilon}{2} \sum_{j=1}^{r}(1+\varepsilon)^{j-1}\cdot (\hat{c}^{(s)}_j+n-1)(n-\hat{c}^{(s)}_j)$\;
+\end{algorithm}
+\metricsimilarity*
+
+\begin{proof}[\cref{thm:cost_metric_similarity} 的证明]
+    由 \cref{lem:metric-c-hat-sim}，有
+    $\abs{\hat{c}^{(s)}_j-c^{(s)}_j}\leq c^{(s)}_j-c^{(s)}_{j-1}+\frac{3\varepsilon}{8r}\abs{U_{rep}^{(j)}}$，记该加性误差为 $a$。
+    记 ${c}^{(s)}_j+n-1$ 为 $A_j$，记 $n-{c}^{(s)}_j$ 为 $D_j$。则对每个 $1\le j\le r$，
+    \begin{align*}
+        &A_j-a \le \widehat{A}_j\le A_j+a,\\
+        &D_j-a \le \widehat{D}_j\le D_j+a,\\
+        &(A_j-a)(D_j-a)\le \widehat{A}_j\cdot\widehat{D}_j\le (A_j+a)(D_j+a).
+    \end{align*}
+    因此，
+    $|\widehat{A}_j\cdot\widehat{D}_j-A_j\cdot D_j| \le a(A_j+D_j)+a^2$。
+    由于
+    $a=c^{(s)}_j-c^{(s)}_{j-1}+\frac{3\varepsilon}{8r}\abs{U_{rep}^{(j)}}\le n+\frac{3\varepsilon}{8r}\cdot n\le 2n-1 = A_j+D_j$，
+    于是
+    $|\widehat{A}_j\cdot\widehat{D}_j-A_j\cdot D_j|
+    \le 2a(A_j+D_j)
+    \le\left(c^{(s)}_j-c^{(s)}_{j-1}+\frac{3\varepsilon}{8r}\abs{U_{rep}^{(j)}}\right)\cdot 4n$。
+    因此，估计 $\widehat{\cost^{(s)}}(G)$ 的误差满足
+    \begin{align*}
+        |\widehat{\cost^{(s)}}(G)-\cost^{(s)}(G')|
+        &\le \frac{\varepsilon}{2}\sum_{j=1}^r(1+\varepsilon)^{j-1}|\widehat{A}_j\cdot\widehat{D}_j-A_j\cdot D_j|\\
+        &\le \frac{\varepsilon}{2}\sum_{j=1}^r(1+\varepsilon)^{j-1}\left(c^{(s)}_j-c^{(s)}_{j-1}+\frac{3\varepsilon}{8r}|U_{rep}^{(j)}|\right)\cdot 4n.
+    \end{align*}
+
+    一方面，由于 $U_{rep}^{(j)}$ 中任意两代表顶点之间的距离至少为 $\varepsilon(1+\varepsilon)^{j-1}$，图 $G$ 的最大生成树代价至少为
+    \[
+    \cost(\mathrm{MaxST})\ge \varepsilon(1+\varepsilon)^{j-1}(|U_{rep}^{(j)}|-1)
+    \ge\frac{\varepsilon}{2}(1+\varepsilon)^{j-1}|U_{rep}^{(j)}|,
+    \]
+    其中最后一步在 $|U_{rep}^{(j)}|\ge2$ 时成立。
+
+    另一方面，我们有
+    \begin{align*}
+        \sum_{j=1}^r(1+\varepsilon)^{j-1}(c^{(s)}_j-c^{(s)}_{j-1})
+        &= \sum_{j=1}^r(1+\varepsilon)^{j-1}c^{(s)}_j - (1+\varepsilon)\sum_{j=1}^r(1+\varepsilon)^{j-2}c^{(s)}_{j-1}\\
+        &= \sum_{j=1}^r(1+\varepsilon)^{j-1}c^{(s)}_j - (1+\varepsilon)\sum_{j'=0}^{r-1}(1+\varepsilon)^{j'-1}c^{(s)}_{j'}
+        \tag{在第二个求和中令 $j'=j-1$}\\
+        &= [1-(1+\varepsilon)]\sum_{j=1}^r(1+\varepsilon)^{j-1}c^{(s)}_j - {c^{(s)}_0}+(1+\varepsilon)^{r}c^{(s)}_{r}\\
+        &= -\varepsilon\sum_{j=1}^r(1+\varepsilon)^{j-1}c^{(s)}_j - 1 + (1+\varepsilon)^r c^{(s)}_r
+        \tag{因为 $c^{(s)}_0=1$}\\
+        &= \cost(\mathrm{MaxST})-Wn+1 -1 + Wc^{(s)}_r
+        \tag{由 \cref{eqn:cost_maxst_metric} 且 $(1+\varepsilon)^r=W$}\\
+        &\le \cost(\mathrm{MaxST})
+        \tag{因为 $c^{(s)}_r\le n$}.
+    \end{align*}
+
+    因此 $\widehat{\cost^{(s)}}(G)$ 的误差为
+    \begin{align*}
+        |\widehat{\cost^{(s)}}(G)-\cost^{(s)}(G')|
+        &\le \frac{\varepsilon}{2}\cost(\mathrm{MaxST})\cdot 4n
+        + \sum_{j=1}^r \frac{3\varepsilon}{8r}\cost(\mathrm{MaxST})\cdot 4n
+        \tag{由以上分析}\\
+        &= \frac{7\varepsilon}{2}\cost(\mathrm{MaxST})\cdot n.
+    \end{align*}
+
+    进一步地，$\cost^{(s)}(G')$ 的下界为
+    \begin{align*}
+        \cost^{(s)}(G')
+        &=\frac{n(n-1)}{2} + \varepsilon\sum_{j=1}^{r}(1+\varepsilon)^{j-1}\frac{(c^{(s)}_j+n-1)(n-c^{(s)}_j)}{2}
+        \tag{由 \cref{lem:metric-formula-sim}}\\
+        &\ge \frac{n(n-1)}{2} + \frac{n}{2}\cdot \varepsilon\sum_{j=1}^{r}(1+\varepsilon)^{j-1}(n-c^{(s)}_j)
+        \tag{因为 $c^{(s)}_j\ge1$}\\
+        &= \frac{n(n-1)}{2} + \frac{n}{2}\cdot \left(\varepsilon\cdot\frac{(1+\varepsilon)^{0}((1+\varepsilon)^r-1)}{\varepsilon}n-\varepsilon\sum_{j=1}^{r}(1+\varepsilon)^{j-1} c^{(s)}_j \right)\\
+        &= \frac{n(n-1)}{2} + \frac{n}{2}\cdot\left(Wn-n-\varepsilon\sum_{j=1}^{r}(1+\varepsilon)^{j-1} c^{(s)}_j\right)
+        \tag{因为 $(1+\varepsilon)^r=W$}\\
+        &= \frac{n(n-1)}{2} + \frac{n}{2}\cdot(\cost(\mathrm{MaxST})+1-n)
+        \tag{由 \cref{eqn:cost_maxst_metric}}\\
+        &= \frac{n}{2}\cdot \cost(\mathrm{MaxST}).
+    \end{align*}
+
+    因此，
+    $|\widehat{\cost^{(s)}}(G)-\cost^{(s)}(G')|\le 7\varepsilon\cdot \cost^{(s)}(G')$。
+    又由于 $|{\cost^{(s)}}(G')-\cost^{(s)}(G)|\le\varepsilon\cdot\cost^{(s)}(G)$，我们有
+    \begin{align*}
+        |\widehat{\cost^{(s)}}(G)-\cost^{(s)}(G)|
+        &\le |\widehat{\cost^{(s)}}(G)-\cost^{(s)}(G')| + |{\cost^{(s)}}(G')-\cost^{(s)}(G)|\\
+        &\le 7\varepsilon\cdot \cost^{(s)}(G') + \varepsilon\cdot\cost^{(s)}(G)\\
+        &\le 16\varepsilon\cdot\cost^{(s)}(G).
+    \end{align*}
+    将 $\varepsilon$ 替换为 $\varepsilon/16$，即可得到对 $\cost^{(s)}(G)$ 的 $(1+\varepsilon)$ 估计。
+
+    \paragraph{运行时间分析}
+    由于每次调用 \textsc{Clique-Tree-Traversal-Similarity} 需要 $\tilde{O}(n/\varepsilon^6)$ 时间，
+    且我们共调用 $r=O(\log(n/\varepsilon)/\varepsilon)$ 次，因此总运行时间为
+    $r\cdot\tilde{O}(n/\varepsilon^6)=\tilde{O}(n/\varepsilon^7)$。
+\end{proof}
